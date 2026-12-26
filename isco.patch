@@ -1,0 +1,86 @@
+diff --git a/software/platformio.ini b/software/platformio.ini
+index 5d46045..8389927 100644
+--- a/software/platformio.ini
++++ b/software/platformio.ini
+@@ -209,3 +209,31 @@ build_flags =
+ [env:oc_dev]
+ extends = env:T3
+ build_flags = ${env.build_flags} -DOC_DEV -DPRINT_DEBUG
++
++
++; --- ISCO: Phazerville T32 con le nostre app
++[env:isco]
++extends = env:T3
++build_flags =
++    ${env.build_flags}
++    -DENABLE_APP_CALIBR8OR
++    -DENABLE_APP_SCENES
++    -DENABLE_APP_PONG
++    -DENABLE_APP_PIQUED
++    -DDRUMMAP_GRIDS2
++    -DPEWPEWPEW
++    -DENABLE_APP_ORBITA
++    -DENABLE_APP_QUADRIADE
++    -DENABLE_APP_NUMERI
++    -DENABLE_APP_PENTACOLO
++    -DENABLE_APP_NERVO
++    -DENABLE_APP_SPIGOLO
++    -DENABLE_APP_CALCIO
++    -DOC_VERSION_EXTRA="\"_isco\""
++
++; --- ISCO senza Hemisphere: piu' spazio per le nostre app
++[env:isco_senza]
++extends = env:T3
++build_flags =
++    ${env:isco.build_flags}
++    -DNO_HEMISPHERE
+diff --git a/software/src/OC_apps.cpp b/software/src/OC_apps.cpp
+index 446c739..5171006 100644
+--- a/software/src/OC_apps.cpp
++++ b/software/src/OC_apps.cpp
+@@ -73,6 +73,15 @@ namespace menu = OC::menu;
+ #include "APP_Backup.h"
+ #include "APP_SETTINGS.h"
+ 
++// ISCO
++#include "APP_ORBITA.h"
++#include "APP_QUADRIADE.h"
++#include "APP_NUMERI.h"
++#include "APP_PENTACOLO.h"
++#include "APP_NERVO.h"
++#include "APP_SPIGOLO.h"
++#include "APP_CALCIO.h"
++
+ #define DECLARE_APP(a, b, name, prefix) \
+ { TWOCC<a,b>::value, name, \
+   prefix ## _init, prefix ## _storageSize, prefix ## _save, prefix ## _restore, \
+@@ -94,6 +103,29 @@ static constexpr OC::App available_apps[] = {
+   DECLARE_APP('H','S', "Hemispheres", HEMISPHERE),
+ #endif
+ 
++  // ISCO
++  #ifdef ENABLE_APP_ORBITA
++  DECLARE_APP('O','R', "Orbita", ORBITA),
++  #endif
++  #ifdef ENABLE_APP_QUADRIADE
++  DECLARE_APP('A','K', "Quadriade", QUADRIADE),
++  #endif
++  #ifdef ENABLE_APP_NUMERI
++  DECLARE_APP('4','T', "Numeri", NUMERI),
++  #endif
++  #ifdef ENABLE_APP_PENTACOLO
++  DECLARE_APP('P','5', "Pentacolo", PENTACOLO),
++  #endif
++  #ifdef ENABLE_APP_NERVO
++  DECLARE_APP('N','V', "Nervo", NERVO),
++  #endif
++  #ifdef ENABLE_APP_SPIGOLO
++  DECLARE_APP('S','P', "Spigolo", SPIGOLO),
++  #endif
++  #ifdef ENABLE_APP_CALCIO
++  DECLARE_APP('K','K', "Calcio", CALCIO),
++  #endif
++
+   #ifdef ENABLE_APP_CALIBR8OR
+   DECLARE_APP('C','8', "Calibr8or", Calibr8or),
+   #endif

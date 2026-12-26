@@ -1,0 +1,179 @@
+# ISCO
+
+Seven full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
+Every app uses the whole display and all the jacks. What you see is what comes out.
+
+ISCO is the *innermost stable circular orbit*: the last circle you can ride around a black hole before you fall in.
+The first app is a ball running around a circle, so the name fits.
+
+The on-screen words are in Italian: there is a small dictionary below.
+
+![Calcio](images/calcio.png)
+
+## The apps
+
+| App | What it is |
+|---|---|
+| **Orbita** | A circular LFO. A ball runs around a circle, and a wavefolder creases it. |
+| **Quadriade** | An 8-step chord sequencer. *Quadriade* means four-note chord: root, third, fifth and seventh. |
+| **Numeri** | Four big numbers, four trigger sequencers, 1 to 16 steps each. |
+| **Pentacolo** | A generative four-voice sequencer drawn as a star. |
+| **Nervo** | A plucked string. Four points of the same string become four CVs. |
+| **Spigolo** | A stereo oscillator that draws polygons. It starts as a pure sine. |
+| **Calcio** | A physically modelled kick drum with a groove. Move the ball, change the sound. |
+
+**[Read the manual](MANUAL.md)**: how every app works, all the controls, and patches to start with.
+
+## Install
+
+**For Teensy 3.2 modules only** (o_C and µO_c). It does not run on Teensy 4.0 or 4.1.
+It replaces the firmware you have now, so save your settings and keep a copy of your old firmware file first.
+
+1. Download `isco-T32.hex` from the [firmware](firmware) folder.
+2. Open it with [Teensy Loader](https://www.pjrc.com/teensy/loader.html).
+3. Connect the module by USB. If its VUSB-VIN trace is cut, it needs rack power too. If the trace is **not** cut, never connect USB and rack power together.
+4. Press the small button on the Teensy board.
+5. Check the calibration before you play.
+
+To pick an app, long-press the right encoder. In the app list, long-press the right encoder again to save.
+
+`isco-T32-no-hemisphere.hex` is the same without the Hemisphere app, with much more free space for your own apps.
+
+## What has been tested
+
+- All seven apps are tested on a computer against a mock module (`./test.sh`).
+- The seven apps have been loaded on one real module, a µO_c with a Teensy 3.2.
+- The separate CV inputs of Spigolo are newer: tested on the computer, **not yet on a module**.
+- The no-Hemisphere file compiles, but has never run on a module.
+
+This is a hobby project, with no warranty. Use it at your own risk.
+
+## Controls
+
+This is the short version. The [manual](MANUAL.md) explains everything.
+
+Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
+
+### Orbita
+![Orbita](images/orbita.png)
+
+| | |
+|---|---|
+| Left encoder | speed (press: ball back to the start) |
+| Right encoder | fold |
+| TR1 / TR2 | reset / clock, one turn per clock, multiplied or divided |
+| CV1 / CV2 | speed (V/oct) / fold |
+| A, B | horizontal and vertical position |
+| C, D | the same two waves without the fold |
+
+### Quadriade
+![Quadriade](images/quadriade.png)
+
+| | |
+|---|---|
+| Left encoder | step (press: the sequence ends here) |
+| Right encoder | value (press: note or chord type) |
+| TR1 / TR2 | next step / back to step 1 |
+| A, B, C, D | root, third, fifth, seventh (1 V/oct, C1 = 0 V) |
+
+### Numeri
+![Numeri](images/numeri.png)
+
+| | |
+|---|---|
+| Left encoder | which sequencer (press: the sequence ends here) |
+| Right encoder | which step (press: add or remove the trigger) |
+| Up button | clock of this sequencer: TR1 or its own input |
+| TR1 | clock for all. B, C and D can use TR2, TR3 and TR4 instead |
+| CV1 | a gate above 2 V resets all four |
+| A, B, C, D | triggers |
+
+### Pentacolo
+![Pentacolo](images/pentacolo.png)
+
+| | |
+|---|---|
+| Left encoder | parameter: Chaos, Blood, Forma |
+| Right encoder | its value (press: new notes) |
+| TR1 to TR4 | each trigger moves its own voice to the next point |
+| CV1 / CV2 | a gate above 2 V resets / adds to Chaos |
+| A, B, C, D | the four voices (1 V/oct, C1 = 0 V) |
+
+**Chaos** is the chance that a note changes when it is played, **Blood** is the scale, **Forma** is the figure: the pentacle has 5 notes, the others 12.
+
+### Nervo
+![Nervo](images/nervo.png)
+
+| | |
+|---|---|
+| Left encoder | parameter: Tensione, Freno, Punto |
+| Right encoder | its value (press: pluck) |
+| TR1 / TR2 | pluck / pluck from the other side, inverted |
+| TR3 / TR4 | mute the string / pluck at a random point |
+| CV1 / CV2 | adds to Tensione / adds to Punto |
+| A, B, C, D | four points of the string |
+
+### Spigolo
+![Spigolo](images/spigolo.png)
+
+| | |
+|---|---|
+| Left encoder | parameter: Angoli, Denti, Giro, Piega |
+| Right encoder | its value (press: broken or continuous side) |
+| Up / down buttons | octave |
+| TR1 | sync |
+| CV1 / CV2 / CV3 / CV4 | pitch (1 V/oct) / Angoli / Giro / Piega |
+| A, B | the figure, in stereo |
+| C, D | one octave below / clean sine |
+
+**Angoli** goes from a circle to fewer and fewer corners, **Denti** tilts the sides, **Giro** rotates the figure and above 50 becomes timbre, **Piega** folds above zero and is a VCA below zero. The module runs at 16.7 kHz, so bright settings on high notes are rough.
+
+### Calcio
+
+| | |
+|---|---|
+| Left encoder | parameter (press: move the ball with both encoders) |
+| Right encoder | its value (press: hit) |
+| TR1 / TR2 / TR3 | kick / hand that mutes the skin / kick at a random point |
+| TR4 | sixteenth-note clock for the groove |
+| CV1 / CV2 | pitch (1 V/oct) / adds to the selected parameter |
+| A / B | kick and groove / skin only |
+| C / D | groove only / envelope, 0 to 3 V |
+
+**Tipo** goes from electronic to acoustic to organic. **Colpo 2, 3, 4** are the ghost hits between kicks, and **Scia** turns them into a low rumble.
+
+## Small dictionary
+
+| Italian | English | | Italian | English |
+|---|---|---|---|---|
+| Numeri | numbers | | Calcio | kick |
+| Spigolo | edge | | Nervo | nerve |
+| Forma | shape | | Tipo | type |
+| Tensione | tension | | Nota | note |
+| Freno | damping | | Coda | tail |
+| Punto | point | | Mazza | beater |
+| Angoli | corners | | Colpo | hit |
+| Denti | teeth | | Scia | trail |
+| Giro | turn | | Pallino | ball |
+| Piega | fold | | | |
+
+## Build it yourself
+
+You need git and [PlatformIO](https://platformio.org).
+
+```bash
+./build.sh
+```
+
+The script downloads the exact Phazerville version we use, adds the apps and compiles.
+Use `./build.sh senza` to leave Hemisphere out.
+
+Some folders also have a `prototipo.html`: open it in a browser to try the app without a module.
+
+## Credits and licence
+
+ISCO is an unofficial project, built on [Phazerville](https://github.com/djphazer/O_C-Phazerville) by djphazer and contributors (branch T32), which continues [Hemisphere Suite](https://github.com/Chysn/O_C-HemisphereSuite) by Jason Justian and the original [Ornament & Crime](https://ornament-and-cri.me) by Patrick Dowling, mxmxmx and Tim Churches. Without their work this would not exist.
+
+Ideas and testing on the module by fiocz. Code written with Claude.
+
+Released under the [GNU GPL v3](LICENSE). The code we build on keeps its own licences and authors.

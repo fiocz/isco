@@ -1,0 +1,328 @@
+# ISCO manual
+
+How each app works, what every control does, and a few patches to start with.
+For installation and build instructions, see the [README](README.md).
+
+- [Things all the apps share](#things-all-the-apps-share)
+- [Orbita](#orbita): circular LFO
+- [Quadriade](#quadriade): chord sequencer
+- [Numeri](#numeri): trigger sequencer
+- [Pentacolo](#pentacolo): generative sequencer
+- [Nervo](#nervo): plucked string
+- [Spigolo](#spigolo): polygon oscillator
+- [Calcio](#calcio): kick drum
+
+## Things all the apps share
+
+**Open an app.** Long-press the right encoder to see the app list. Turn it to choose, press it to open.
+
+**Save your settings.** Long-press the right encoder on an app in the list. All the settings are saved, sequences included.
+
+**Turn and press.** In this manual, *press* means a short press on the encoder. *Up* and *down* are the two small buttons.
+
+**CV adds to the knob.** A CV is added to the value you set by hand. 6 V covers the whole range, and a negative voltage goes backwards. Anything under about 50 mV is ignored, so an empty jack changes nothing.
+
+**Pitch.** Pitch inputs and outputs follow 1 V per octave.
+
+**Quiet screens.** In Pentacolo, Nervo, Spigolo and Calcio the words appear when you touch a control and go away after 2.5 seconds.
+
+---
+
+## Orbita
+
+*Orbita* means orbit. A ball runs around a circle. Its horizontal position is one LFO, its vertical position is another, a quarter of a turn apart. A wavefolder creases the circle, and both LFOs change with it.
+
+![Orbita](images/orbita.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | speed, from one turn every 2 minutes to about 65 turns per second |
+| Left encoder, press | ball back to the start |
+| Right encoder | Fold, 0 to 100% |
+
+| Jack | What it does |
+|---|---|
+| TR1 | ball back to the start |
+| TR2 | clock |
+| CV1 | speed, 1 V per octave, up to about 520 Hz |
+| CV2 | Fold |
+| A, B | horizontal and vertical position, ±3 V |
+| C, D | the same two waves without the fold, ±3 V |
+
+**Fold.** At 0 you have a circle and two clean sines. As you turn it up, the waves get up to five times bigger and bounce back every time they hit the edge. The corners stay sharp.
+
+**Clock.** After two clocks less than 8 seconds apart, the ball follows the clock: one turn per clock. The left encoder then multiplies or divides, from x32 to /32, and CV1 has no effect. When no clock arrives for 8 seconds, the ball goes back to its own speed.
+
+**Try this**
+- A and B into the left and right pan or level of two sounds: they circle around each other.
+- C into a filter and A into its resonance: same movement, one smooth and one creased.
+- A slow envelope into CV2: the LFO starts round and grows corners.
+
+---
+
+## Quadriade
+
+A *quadriade* is a chord of four notes. The app is an 8-step sequencer, and each step is a chord: root, third, fifth and seventh, one per output.
+
+![Quadriade](images/quadriade.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | choose the step |
+| Left encoder, press | the sequence ends at this step |
+| Right encoder | change the highlighted value |
+| Right encoder, press | switch between note and chord type |
+
+| Jack | What it does |
+|---|---|
+| TR1 | next step |
+| TR2 | back to step 1 |
+| A, B, C, D | root, third, fifth, seventh. 1 V per octave, C1 = 0 V |
+
+**The screen.** Each column is a step, with its four notes drawn as bars. The lit column is the one playing, the line below marks the one you are editing. A single dot means the step is past the end of the sequence.
+
+**Roots** go from C1 to B4. **Chord types:**
+
+| On screen | Chord | Semitones |
+|---|---|---|
+| Magg7 | major seventh | 0 4 7 11 |
+| Min7 | minor seventh | 0 3 7 10 |
+| Dom7 | dominant seventh | 0 4 7 10 |
+| MinMa7 | minor with major seventh | 0 3 7 11 |
+| Semidim | half-diminished | 0 3 6 10 |
+| Dim7 | diminished seventh | 0 3 6 9 |
+| Aum7 | augmented with major seventh | 0 4 8 11 |
+| Sus4 | seventh with suspended fourth | 0 5 7 10 |
+
+**Good to know**
+- Before the first clock, the outputs give the step you are editing. Use it to tune your oscillators and to listen to a chord.
+- The reset waits for the next clock. If it arrives within 10 ms after a clock, it applies at once, so clock and reset can come together.
+- There is no gate output. Send the clock to your envelope as well.
+
+**Try this**
+- Four oscillators into one filter, with the clock also opening a VCA.
+- Only two outputs, for example A for the bass and D for a lead that follows the harmony.
+- End the sequence at step 3 and clock it against a 4-step drum pattern.
+
+---
+
+## Numeri
+
+*Numeri* means numbers. Four trigger sequencers, one per output, each from 1 to 16 steps long. The big numbers are the steps being played. A number lights up when its step has a trigger.
+
+![Numeri](images/numeri.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | choose the sequencer, A to D |
+| Left encoder, press | the sequence ends at the framed step |
+| Right encoder | choose the step |
+| Right encoder, press | add or remove the trigger |
+| Up button | clock source: TR1 or its own input |
+
+| Jack | What it does |
+|---|---|
+| TR1 | clock for all four |
+| TR2, TR3, TR4 | own clock for B, C and D, if switched on |
+| CV1 | a gate above 2 V sends all four back to step 1 |
+| A, B, C, D | triggers |
+
+**Editing.** Turn the right encoder and a frame appears around the step you are choosing, for 2.5 seconds. The sequence keeps playing underneath. If the frame is not there, the first press only makes it appear, so you never change a step by mistake. A dashed frame means the step is past the end: you can set a trigger there, but it plays only if you make the sequence longer.
+
+**Own clock.** A small bar above the number means the sequencer uses its own input. A always follows TR1.
+
+**Different lengths.** The four sequencers start with 16, 12, 7 and 5 steps, so they drift apart and take a long time to line up again. That is the point of the app.
+
+**Try this**
+- Kick, snare, hat and a percussion sound, with lengths 16, 16, 15 and 7.
+- Two sequencers on TR1 and two on a slower clock.
+- One output into CV1 as a reset: the pattern rewrites its own length.
+
+---
+
+## Pentacolo
+
+*Pentacolo* means pentacle. Every point of the figure is a note. Four voices walk around the points, each with its own trigger. When a voice plays, a line shoots out of its point along the side of the star and cuts the screen.
+
+![Pentacolo](images/pentacolo.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | choose Chaos, Blood or Forma |
+| Right encoder | change its value |
+| Right encoder, press | new random notes everywhere |
+
+| Jack | What it does |
+|---|---|
+| TR1, TR2, TR3, TR4 | play the next point for voice A, B, C, D |
+| CV1 | a gate above 2 V sends every voice back to its first point |
+| CV2 | adds to Chaos |
+| A, B, C, D | the four voices. 1 V per octave, C1 = 0 V, from C1 to B4 |
+
+**Chaos** is the chance that a note changes when a voice plays it. At 0 the melody never changes. At 100 every note is new. The four voices share the same notes, so a note changed by one voice is heard by the others when they get there.
+
+**Blood** is the scale. All the scales start from C.
+
+| On screen | Scale |
+|---|---|
+| FRIGIO | Phrygian |
+| LOCRIO | Locrian |
+| ARMONICA | harmonic minor |
+| DOMINANTE | Phrygian dominant |
+| UNGHERESE | Hungarian minor |
+| NAPOLET | Neapolitan minor |
+| DIMINUITA | diminished, whole step first |
+| CROMATICA | chromatic |
+
+The notes are moved to the nearest one in the scale only when they play. Go back to the previous scale and you find the same melody, as long as Chaos has not touched it.
+
+**Forma** is the figure. *Pentacolo* has 5 notes. *Dodici* (twelve), *Diamante* (diamond) and *Dodecaedro* (dodecahedron) have 12, and the four voices start three points apart.
+
+**Try this**
+- Set Chaos to 0 and press for new notes until you like the melody. Then raise it to 5 or 10: the melody mutates slowly.
+- Drive the four triggers with Numeri from a second module, or with any four rhythms.
+- A slow LFO into CV2: stable phrases, then storms.
+
+---
+
+## Nervo
+
+*Nervo* means nerve. It is a string, stretched across the screen. A trigger plucks it: it snaps, shakes and dies out. The four outputs are four points of the same string, so they move together but never in the same way.
+
+This is a source of CV, not a sound: the string vibrates at most 30 times per second.
+
+![Nervo](images/nervo.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | choose Tensione, Freno or Punto |
+| Right encoder | change its value |
+| Right encoder, press | pluck |
+
+| Jack | What it does |
+|---|---|
+| TR1 | pluck |
+| TR2 | pluck upside down, from the opposite side |
+| TR3 | a hand stops the string |
+| TR4 | pluck at a random point, up or down |
+| CV1 | adds to Tensione |
+| CV2 | adds to Punto |
+| A, B, C, D | four points of the string, left to right, ±3 V |
+
+**Tensione** (tension) is the speed, from one vibration every 6 to 7 seconds to 30 per second.
+
+**Freno** (brake) is how soon the string stops. At 0 it can shake for up to about 12 seconds.
+
+**Punto** (point) is where you pluck, from the left end to the right end. Near an end the movement is sharp and uneven, in the middle it is wide and regular.
+
+**Good to know.** The string remembers. A new pluck adds to the movement that is already there, so fast triggers keep giving different shapes.
+
+**Try this**
+- One pluck, four destinations: filter, wavefolder, pan and reverb level.
+- Tensione low and Freno at 0: one trigger every bar gives a slow, organic drift.
+- Tensione high and Freno high: four different percussive envelopes that go positive and negative.
+
+---
+
+## Spigolo
+
+*Spigolo* means sharp edge. A point travels around a figure at audio speed: its horizontal position comes out of A and its vertical position out of B. The shape you see is the sound you hear, in stereo.
+
+It starts from a circle, which is a pure sine.
+
+![Spigolo](images/spigolo.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | choose Angoli, Denti, Giro or Piega |
+| Right encoder | change its value |
+| Right encoder, press | *spezzato* (broken) or *continuo* (continuous) |
+| Up, down buttons | octave, C0 to C5 |
+
+| Jack | What it does |
+|---|---|
+| TR1 | sync: the wave restarts |
+| CV1 | pitch, 1 V per octave |
+| CV2 | adds to Angoli |
+| CV3 | adds to Giro |
+| CV4 | adds to Piega |
+| A, B | the figure, left and right, ±3 V |
+| C | sine, one octave below |
+| D | clean sine |
+
+**Angoli** (corners) goes from the circle to 24 sides, then fewer and fewer: 5, 4, 3, down to 2.5, which is the pentacle. Values with a fraction draw stars. Fewer corners, brighter sound.
+
+**Denti** (teeth) tilts the sides, like the blade of a saw. It has no CV. On the circle it does nothing.
+
+**Giro** (turn) rotates the figure, to the left below zero and to the right above. Up to 50 it is slow, at most 3 turns per second: the sound moves between left and right. Above 50 the rotation follows the note and becomes timbre. The note itself stays the same. On the circle it does nothing.
+
+**Piega** (fold) goes from -100 to 100. Above zero it folds the figure at the edges. Below zero it turns A and B down, to silence at -100. C and D are not affected.
+
+**Broken or continuous.** With *spezzato* the figure restarts at every cycle. With *continuo* it goes on from where it was. You hear the difference with fractional Angoli and with Giro. With whole numbers of corners and no rotation the two are the same.
+
+**CV4 as a VCA.** Set Piega to -100 and send an envelope into CV4. 3 V opens the sound fully, and anything above that starts to fold. One envelope controls both volume and timbre.
+
+**CV3.** With Giro at 0, the rotation becomes timbre above 1.5 V.
+
+**Good to know.** The module works at 16.7 kHz. High notes with sharp settings are rough, and that is a limit of the hardware.
+
+**Try this**
+- A and B into an oscilloscope in X/Y mode: you see the same figure as on the screen.
+- A slow LFO into CV2: the figure melts from circle to star.
+- D into the sync input of another oscillator, so the two stay locked together.
+
+---
+
+## Calcio
+
+*Calcio* means kick. It is a model of a round drum skin with eight ways of vibrating, plus the beater, the air and the shell. You choose where the ball hits the skin, and the sound changes.
+
+![Calcio](images/calcio.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | choose the parameter |
+| Right encoder | change its value |
+| Right encoder, press | hit |
+| Left encoder, press | move the ball: left encoder sideways, right encoder up and down. Press again to finish |
+
+| Jack | What it does |
+|---|---|
+| TR1 | kick |
+| TR2 | a hand stops the skin |
+| TR3 | kick at a random point |
+| TR4 | clock for the groove, in sixteenth notes |
+| CV1 | pitch, 1 V per octave |
+| CV2 | adds to the selected parameter |
+| A | kick and groove together |
+| B | skin only, without beater and air |
+| C | groove only |
+| D | envelope of the kick, 0 to 3 V |
+
+### The kick
+
+**Tipo** (type) is one continuous line, from electronic (*elettro*) to drum kit (*batteria*) to organic (*organico*). Between the names you find the hybrids. An organic kick is never the same twice.
+
+**Nota** (note) goes from C1 to C3. **Coda** (tail) goes from dry to long. **Mazza** (beater) goes from soft felt to hard wood.
+
+**The ball.** In the centre you hear the deep note of the skin. Towards the edge you hear the higher ones. Two points at the same distance from the centre also sound a little different, as if you were listening from one side.
+
+The parameters change at the next hit, not on the one that is ringing.
+
+### The groove
+
+The groove fills the space between one kick and the next. It needs a clock in TR4.
+
+Each kick is step 1. **Colpo 2, 3 and 4** (hits 2, 3 and 4) are the levels of the three sixteenths after it. Every new kick starts the count again, so the groove follows any kick pattern.
+
+**Scia** (trail) decides what those hits are. At 0 they are ghost notes, small hits around the ball. At 100 they are a low rumble that swells between the kicks. In the middle you have both.
+
+On output A the groove makes room for the kick, as with a sidechain.
+
+**No groove?** Check three things: the clock in TR4, at least one Colpo above 0, and the time between clocks, which must be between 20 ms and 2 seconds. If the clock stops, the rumble fades out.
+
+**Try this**
+- Kick in TR1 on every beat, sixteenths in TR4, all three Colpo at 100 and Scia at 100: rumble techno from one module.
+- A into the mixer and C into a reverb or distortion: only the groove gets dirty.
+- D into the VCA of a bass, inverted, for a real sidechain.
+- A slow LFO into CV2 with Mazza selected: a drummer who never hits twice with the same strength.

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pentacolo</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:16px}
+#notes{min-height:3em;margin-top:12px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="Pentacolo"></canvas>
+<div id="outs" style="display:grid;grid-template-columns:repeat(4,1fr);text-align:center;margin-top:12px"></div>
+<div id="notes"></div>
+<div class="two">
+<div>Encoder sinistro: quale parametro<div class="row"><button id="lm" aria-label="Parametro precedente">←</button><button id="lp" aria-label="Parametro successivo">→</button></div></div>
+<div>Encoder destro: <b id="what"></b><div class="row"><button id="rm" aria-label="Diminuisci">←</button><button id="rp" aria-label="Aumenta">→</button><button id="rb">Premi: note nuove</button></div></div></div>
+<div class="row" style="margin-top:16px"><button id="play">Suona</button><label for="bpm">Clock</label><input id="bpm" type="range" min="30" max="180" value="100" style="flex:1"><span id="bo">100 bpm</span></div>
+<div style="margin-top:20px">I quattro ingressi trigger: premi per un colpo a mano, sotto il ritmo quando suona</div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px"><div><button id="t0" style="width:100%">TR1 → A</button><select id="d0" aria-label="Ritmo di TR1" style="font:inherit;width:100%;margin-top:6px"><option value="0">spento</option><option value="1">ogni passo</option><option value="2" selected>ogni 2 passi</option><option value="3">ogni 3 passi</option><option value="4">ogni 4 passi</option><option value="5">ogni 5 passi</option><option value="6">ogni 6 passi</option><option value="7">ogni 7 passi</option><option value="8">ogni 8 passi</option></select></div><div><button id="t1" style="width:100%">TR2 → B</button><select id="d1" aria-label="Ritmo di TR2" style="font:inherit;width:100%;margin-top:6px"><option value="0">spento</option><option value="1">ogni passo</option><option value="2">ogni 2 passi</option><option value="3" selected>ogni 3 passi</option><option value="4">ogni 4 passi</option><option value="5">ogni 5 passi</option><option value="6">ogni 6 passi</option><option value="7">ogni 7 passi</option><option value="8">ogni 8 passi</option></select></div><div><button id="t2" style="width:100%">TR3 → C</button><select id="d2" aria-label="Ritmo di TR3" style="font:inherit;width:100%;margin-top:6px"><option value="0">spento</option><option value="1">ogni passo</option><option value="2">ogni 2 passi</option><option value="3">ogni 3 passi</option><option value="4" selected>ogni 4 passi</option><option value="5">ogni 5 passi</option><option value="6">ogni 6 passi</option><option value="7">ogni 7 passi</option><option value="8">ogni 8 passi</option></select></div><div><button id="t3" style="width:100%">TR4 → D</button><select id="d3" aria-label="Ritmo di TR4" style="font:inherit;width:100%;margin-top:6px"><option value="0">spento</option><option value="1">ogni passo</option><option value="2">ogni 2 passi</option><option value="3">ogni 3 passi</option><option value="4">ogni 4 passi</option><option value="5" selected>ogni 5 passi</option><option value="6">ogni 6 passi</option><option value="7">ogni 7 passi</option><option value="8">ogni 8 passi</option></select></div></div>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64,CX=64,CY=32,R=31;
+const G={A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',F:'74644',G:'34553',H:'55755',I:'72227',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',R:'65655',S:'34216',T:'72222',U:'55557',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','%':'51245'};
+const N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const B=[['FRIGIO',[0,1,3,5,7,8,10]],['LOCRIO',[0,1,3,5,6,8,10]],['ARMONICA',[0,2,3,5,7,8,11]],['DOMINANTE',[0,1,4,5,7,8,10]],['UNGHERESE',[0,2,3,6,7,8,11]],['NAPOLET',[0,1,3,5,7,8,11]],['DIMINUITA',[0,2,3,5,6,8,9,11]],['CROMATICA',[0,1,2,3,4,5,6,7,8,9,10,11]]];
+const L=['Chaos','Blood','Forma'];
+// --- geometria: piccolo dodecaedro stellato ---
+const F=(1+Math.sqrt(5))/2,dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],sc=(a,k)=>a.map(x=>x*k),add=(a,b)=>a.map((x,i)=>x+b[i]),unit=a=>sc(a,1/Math.hypot(...a));
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+let V=[];for(const s of[1,-1])for(const t of[1,-1])V.push([0,s,t*F],[s,t*F,0],[t*F,0,s]);V=V.map(unit);
+const c5=1/Math.sqrt(5),near=(a,b)=>Math.abs(a-b)<.01;
+const nb=V.map(v=>V.map((_,j)=>j).filter(j=>near(dot(v,V[j]),-c5)));
+// vista iniziale: pentacolo rovesciato di fronte (y verso il basso)
+{const z=V[0],q=V.find(v=>near(dot(v,z),c5)),y=unit(add(q,sc(z,-dot(q,z)))),x=cross(y,z);V=V.map(v=>[dot(v,x),dot(v,y),dot(v,z)])}
+const TRI=[];V.forEach((v,i)=>{const p=nb[i].map(j=>add(v,sc(add(V[j],sc(v,-1)),1/(F*F))));const d=(a,b)=>Math.hypot(...add(a,sc(b,-1)));let m=9;for(let a=0;a<5;a++)for(let b=0;b<a;b++)m=Math.min(m,d(p[a],p[b]));
+for(let a=0;a<5;a++)for(let b=0;b<a;b++)if(d(p[a],p[b])<m*1.1)TRI.push([[i,-1,-1],v,p[a],p[b]])});
+// percorso: passa da tutte le 12 punte seguendo le linee, e si richiude
+const PATH=(()=>{const p=[0],go=()=>{if(p.length===12)return nb[p[11]].includes(0);for(const j of nb[p[p.length-1]])if(!p.includes(j)){p.push(j);if(go())return true;p.pop()}return false};go();return p})();
+// stella sfaccettata: 0-4 punte, 5-9 angoli interni, 10 cima davanti, 11 cima dietro
+const SV=[];for(let k=0;k<5;k++){const a=Math.PI/2+k*2*Math.PI/5;SV[k]=[Math.cos(a),Math.sin(a),0];SV[k+5]=[Math.cos(a+Math.PI/5)*.382,Math.sin(a+Math.PI/5)*.382,0]}
+SV[10]=[0,0,.36];SV[11]=[0,0,-.36];
+const STRI=[];for(const c of[10,11])for(let k=0;k<5;k++)for(const j of[k+5,(k+4)%5+5])STRI.push([[k,j,c],SV[k],SV[j],SV[c]]);
+const SPATH=[10,0,5,1,6,2,11,7,3,8,4,9];
+// figure piatte: punti, segmenti e percorso
+const FLAT={piatto:{p:SV.slice(0,10),l:[0,1,2,3,4].flatMap(k=>[[k,k+5],[k,(k+4)%5+5],[k+5,(k+1)%5+5]]),t:[0,5,1,6,2,7,3,8,4,9]},
+dodici:{p:[...Array(12).keys()].map(k=>{const a=Math.PI/2+k*Math.PI/6;return [Math.cos(a),Math.sin(a)]}),l:[...Array(12).keys()].map(k=>[k,(k+5)%12]),t:[...Array(12).keys()].map(k=>k*5%12)}};
+// forme: nome, figura piatta oppure triangoli, punti delle note in ordine di percorso
+const FORME=[
+{n:'PENTACOLO',flat:FLAT.piatto,v:[0,2,4,1,3].map(i=>SV[i])},
+{n:'DODICI',flat:FLAT.dodici,v:FLAT.dodici.t.map(i=>FLAT.dodici.p[i])},
+{n:'DIAMANTE',tri:STRI,v:SPATH.map(i=>SV[i])},
+{n:'DODECAEDRO',tri:TRI,v:PATH.map(i=>V[i])}];
+let forma=0,chaos=0,blood=0,par=0,timer=null,ac=null,shown=0,hide=null,count=0;
+// note in semitoni da C1 (0) a B4 (47); la scala le aggancia alla nota piu' vicina
+let deg=[12,31,24,3,36,20,43,7,27,15,40,22];
+const NN=()=>FORME[forma].v.length,offs=()=>NN()===5?[0,1,2,3]:[0,3,6,9];
+let pos=[0,3,6,9];pos=offs();
+let held=[null,null,null,null],ray=[null,null,null,null];
+const inS=n=>n>=0&&n<48&&B[blood][1].includes(n%12);
+const semi=n=>{for(let d=0;d<12;d++){if(inS(n-d))return n-d;if(inS(n+d))return n+d}},nm=n=>N[n%12]+(Math.floor(n/12)+1);
+const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+function line(a,b,v){const n=Math.ceil(Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1])))||1;for(let i=0;i<=n;i++)put(Math.round(a[0]+(b[0]-a[0])*i/n),Math.round(a[1]+(b[1]-a[1])*i/n),v)}
+function fill(a,b,c,f){const e=(p,q,x,y)=>(q[0]-p[0])*(y-p[1])-(q[1]-p[1])*(x-p[0]);const xs=[a[0],b[0],c[0]],ys=[a[1],b[1],c[1]];
+for(let y=Math.floor(Math.min(...ys));y<=Math.max(...ys);y++)for(let x=Math.floor(Math.min(...xs));x<=Math.max(...xs);x++){const p=e(a,b,x,y),q=e(b,c,x,y),r=e(c,a,x,y);if((p>=0&&q>=0&&r>=0)||(p<=0&&q<=0&&r<=0))put(x,y,f(x,y))}}
+function tiny(s,x,y,right,inv){const w=s.length*4-1;if(right)x=127-w;if(inv)for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,1);
+[...s].forEach((k,i)=>{for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+G[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+function shape(f){buf.fill(0);const P=v=>[CX+v[0]*R,CY+v[1]*R];
+if(f.flat){for(const [i,j] of f.flat.l)line(P(f.flat.p[i]),P(f.flat.p[j]),1);return}
+const T=f.tri.map(([,...q])=>q).sort((a,b)=>a[0][2]+a[1][2]+a[2][2]-b[0][2]-b[1][2]-b[2][2]);
+for(const q of T){if(f.tri===TRI&&q[0][2]<-.15)continue;const [a,b,c]=q.map(P);fill(a,b,c,()=>0);line(a,b,1);line(a,c,1);line(b,c,1)}}
+for(const f of FORME){shape(f);f.img=buf.slice()}
+// retta: parte dalla punta, segue il lato della stella nei due versi e taglia tutto lo schermo
+const T1=130,T2=220,T3=430;
+function shoot(k,i){const f=FORME[forma],a=f.v[i],b=f.v[(i+1)%NN()],x=CX+a[0]*R,y=CY+a[1]*R,dx=b[0]-a[0],dy=b[1]-a[1],m=Math.max(Math.abs(dx),Math.abs(dy));
+const go=s=>{let n=0;while(n<200){const X=x+s*dx/m*n,Y=y+s*dy/m*n;if(X<0||Y<0||X>W-1||Y>H-1)break;n++}return n};
+ray[k]={x,y,dx:dx/m,dy:dy/m,p:go(1),q:go(-1),t:performance.now()};if(!anim){anim=true;requestAnimationFrame(frame)}}
+let anim=false;function frame(){draw();if(ray.some(r=>r&&performance.now()-r.t<T3+50))requestAnimationFrame(frame);else{anim=false;draw()}}
+function draw(){const f=FORME[forma],now=performance.now();buf.set(f.img);
+for(const r of ray)if(r){const e=now-r.t;if(e>=T3)continue;const h=Math.min(1,e/T1),t=Math.max(0,(e-T2)/(T3-T2));
+for(const [s,n] of[[1,r.p],[-1,r.q]])for(let i=Math.floor(t*n);i<h*n;i++)put(Math.round(r.x+s*r.dx*i),Math.round(r.y+s*r.dy*i),1)}
+if(now<shown){tiny('CHAOS',1,1,false,false);tiny(chaos+'%',1,8,false,par===0);tiny('BLOOD',0,1,true,false);tiny(B[blood][0],0,8,true,par===1);
+tiny('FORMA',1,51,false,false);tiny(f.n,1,58,false,par===2)}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0)}
+function info(){$('outs').innerHTML=held.map((h,k)=>'<div>Uscita '+'ABCD'[k]+'<br><b style="font-size:20px">'+(h===null?'-':nm(h))+'</b></div>').join('');$('notes').textContent='Note sulle punte: '+deg.slice(0,NN()).map(d=>nm(semi(d))).join('  ');$('what').textContent=L[par];
+$('oled').setAttribute('aria-label','Pentacolo: Chaos '+chaos+'%, Blood '+B[blood][0]+', Forma '+FORME[forma].n);draw()}
+const rnd=old=>{let n;do n=Math.floor(Math.random()*48);while(!inS(n)||n===semi(old));return n};
+function sound(n,k){const t=ac.currentTime,f=440*Math.pow(2,(n+24-69)/12),g=ac.createGain(),q=ac.createBiquadFilter();q.type='lowpass';q.Q.value=6;q.frequency.setValueAtTime(3200,t);q.frequency.exponentialRampToValueAtTime(300,t+.25);
+g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime([.2,.11,.11,.11][k],t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.7);
+[1,2.003].forEach(m=>{const v=ac.createOscillator();v.type='sawtooth';v.frequency.value=f*m;v.connect(q);v.start(t);v.stop(t+.75)});const pn=ac.createStereoPanner();pn.pan.value=[0,-.6,.6,0][k];q.connect(g).connect(pn).connect(ac.destination)}
+function trig(k){const i=pos[k];if(Math.random()*100<chaos)deg[i]=rnd(deg[i]);held[k]=semi(deg[i]);sound(held[k],k);shoot(k,i);pos[k]=(i+1)%NN();info()}
+const div=k=>+$('d'+k).value;
+function tick(){for(let k=0;k<4;k++)if(div(k)&&count%div(k)===0)trig(k);count++}
+function step(){timer=setTimeout(step,30000/$('bpm').value);tick()}
+const audio=()=>{ac=ac||new (window.AudioContext||window.webkitAudioContext)();return ac.resume()};
+$('play').onclick=()=>{if(timer){clearTimeout(timer);timer=null;count=0;pos=offs();held=[null,null,null,null];$('play').textContent='Suona';info();return}
+audio();$('play').textContent='Ferma';step()};
+const touch=()=>{shown=performance.now()+2500;clearTimeout(hide);hide=setTimeout(draw,2550);info()};
+function ch(d){if(par===0)chaos=Math.max(0,Math.min(100,chaos+d*5));else if(par===1)blood=(blood+d+B.length)%B.length;else{forma=(forma+d+FORME.length)%FORME.length;pos=offs();ray=[null,null,null,null]}touch()}
+$('lm').onclick=()=>{par=(par+2)%3;touch()};$('lp').onclick=()=>{par=(par+1)%3;touch()};$('rm').onclick=()=>ch(-1);$('rp').onclick=()=>ch(1);$('rb').onclick=()=>{deg=deg.map(rnd);info()};
+for(let k=0;k<4;k++)$('t'+k).onclick=()=>{audio();trig(k)};
+$('bpm').oninput=()=>$('bo').textContent=$('bpm').value+' bpm';
+info();
+</script></body></html>

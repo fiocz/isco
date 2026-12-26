@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calcio</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button,select{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:16px}
+input[type=range]{flex:1;min-width:120px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="Calcio: una cassa di batteria con il pallino che la colpisce"></canvas>
+<div class="two">
+<div>Encoder sinistro: <span id="lw">quale parametro</span><div class="row"><button id="lm" aria-label="Encoder sinistro indietro">←</button><button id="lp" aria-label="Encoder sinistro avanti">→</button><button id="lb">Premi: pallino</button></div></div>
+<div>Encoder destro: <b id="what"></b><div class="row"><button id="rm" aria-label="Encoder destro indietro">←</button><button id="rp" aria-label="Encoder destro avanti">→</button><button id="rb">Premi: colpo</button></div></div></div>
+<div class="row" style="margin-top:20px"><button id="play">Suona</button><select id="beat" aria-label="Ritmo"><option value="x...x...x...x...">quattro quarti</option><option value="x..x..x...x.x...">spezzato</option><option value="x.......x.......">lento</option><option value="x.xxx.x.x.xxx.xx">fitto</option></select>
+<label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="60"></div>
+<div class="row"><label for="bpm">Clock</label><input id="bpm" type="range" min="60" max="180" value="120"><span id="bo">120 bpm</span></div>
+<div class="row"><button id="t2">TR2: mano sulla pelle</button><button id="t3">TR3: colpo in un punto a caso</button><label><input type="checkbox" id="t4" checked> TR4: clock in sedicesimi</label></div>
+<div class="row"><label for="cv">In CV2, sul parametro scelto</label><select id="cv"><option value="0">niente</option><option value="1">LFO lento</option><option value="2">un valore a caso per ogni colpo</option></select></div>
+<div class="row"><label for="ear">Ascolta</label><select id="ear"><option value="0">A: kick intero</option><option value="1">B: solo la pelle</option><option value="2">C: solo il groove</option></select></div>
+<script>
+// Modello: otto modi di vibrare di una pelle rotonda, piu' il rumore del martello
+// v = Tipo, Nota, Coda, Mazza, da 0 a 1; x,y = punto del colpo, da -1 a 1
+const DSP=function(){
+  const RATE=16667,PI=Math.PI,N=8;
+  const M=[0,1,2,0,3,1,4,0],Z=[2.4048,3.8317,5.1356,5.5201,6.3802,7.0156,7.5883,8.6537],TOP=[1,.582,.486,1,.434,.582,.4,1];
+  const SOFT=[1,1.5,2,2.2,2.5,2.9,3,3.5]; // pelle organica: modi piu' vicini alle armoniche
+  const bessel=(m,x)=>{let s=0;for(let i=0;i<64;i++){const t=(i+.5)*PI/64;s+=Math.cos(m*t-x*Math.sin(t))}return s/64};
+  const mix=(t,a,b,c)=>t<.5?a+(b-a)*t*2:b+(c-b)*(t*2-1),mixe=(t,a,b,c)=>Math.exp(mix(t,Math.log(a),Math.log(b),Math.log(c)));
+  const freq=v=>32.7032*Math.pow(2,v*2);
+  // Quanto si accende ogni modo colpendo in quel punto, con una mazza morbida o dura
+  function strike(v,x,y){const r=Math.min(.92,Math.hypot(x,y)),a=Math.atan2(x,y)-.6,t=v[0],o=[]; // si ascolta un po' di lato: ogni punto e' diverso
+    for(let i=0;i<N;i++){const s=bessel(M[i],Z[i]*r)/TOP[i]*Math.cos(M[i]*a),q=Z[i]/Z[0];
+      o.push(i?s*Math.exp(-(q-1)*(1.15-1.05*v[3]))*mix(t,.15+1.8*r,1.5,1.7):Math.max(mix(t,.25,.2,.15),s))}
+    return o}
+  function voice(rate,light){const K=light?4:N; // i colpi fantasma usano meta' delle vibrazioni
+   
+    const s={v:[0,.35,.45,.4],x:0,y:0,cv:0,par:0,e:[0,0,0,0],amp:0,out:[0,0,0,0],hits:0,lev:1,hx:0,hy:0,lp:0};
+    const ph=new Float64Array(N),en=new Float64Array(N),dk=new Float64Array(N),rt=new Float64Array(N);
+    let f=50,bend=0,bdk=0,snap=0,sdk=0,hump=0,up=0,down=0,udk=0,ddk=0,p9=0,e9=0,d9=0,r9=1,air=0,adk=0,acut=0,a1=0,a2=0,ag=0,aat=1,aak=1,att=1,atk=1,nz=0,ndk=0,cut=0,n1=0,n2=0,ng=0,drive=1,rest=0,restc=0,last=0,lastc=0,mute=0,fresh=0;
+    const T=ms=>Math.exp(-1000/(ms*rate));
+    s.hit=(where)=>{const v=s.v.slice();
+      if(s.cv===1&&s.par<4)v[s.par]+=.3*Math.sin(2*PI*s.lp);if(s.cv===2&&s.par<4)v[s.par]+=(Math.random()-.5)*.7;
+      for(let i=0;i<4;i++)s.e[i]=v[i]=Math.max(0,Math.min(1,v[i]));
+      const t=v[0],org=Math.max(0,t*2-1),rnd=()=>Math.random()*2-1;
+      let x=s.x,y=s.y;if(where){const a=Math.random()*2*PI,r=.9*Math.sqrt(Math.random());x=r*Math.cos(a);y=r*Math.sin(a)}
+      s.hx=x;s.hy=y;x+=.08*org*rnd();y+=.08*org*rnd(); // organico: due colpi non sono mai uguali
+      const a=strike(v,x,y),r=Math.min(1,Math.hypot(x,y)),tau=60*Math.pow(20,v[2])*mix(t,1,.6,.75);
+      let sum=0;for(let i=0;i<K;i++)sum+=Math.abs(a[i]);const g=(1-.12*org*Math.random())/Math.pow(sum,.7)*s.lev;
+      f=freq(v[1])*(1+.015*org*rnd());
+      for(let i=0;i<K;i++){const q=Z[i]/Z[0];rt[i]=mix(t,q,q,SOFT[i]);ph[i]=0;en[i]=a[i]*g;dk[i]=T(i?tau*mix(t,.8/q,1/(1+.7*(q-1)),1.1/(1+.35*(q-1))):tau)}
+      // Intonazione: uno schiocco rapidissimo, poi la discesa; l'organico invece si gonfia e ricade
+      bend=mixe(t,2.4,.3,.12);bdk=T(mix(t,38,32,50));snap=mixe(t,7,1.1,.05);sdk=T(mix(t,6,5,8));hump=mix(t,0,0,.75);up=down=1;udk=T(24);ddk=T(95);
+      // Seconda risonanza: niente, poi la pelle davanti, poi l'aria nel petto
+      r9=mix(t,1,1.7,.5);p9=0;e9=mix(t,0,.5,.6)*g*Math.max(.3,Math.abs(a[0]));d9=T(tau*mix(t,1,.55,1));
+      // Aria: il fusto della batteria, il respiro dell'organico
+      air=s.lev*mix(t,0,.3,.24)*(1+.3*r);adk=T(mix(t,10,32,75));acut=1-Math.exp(-2*PI*mixe(t,400,260,420)/rate);ag=1.6/Math.sqrt(acut);aat=0;aak=1000/(rate*mix(t,1,3,14));att=0;atk=1000/(rate*mix(t,.3,.3+2*(1-v[3]),3+9*(1-v[3])));
+      nz=s.lev*mix(t,.3,.8,.22)*(.25+.75*v[3])*(1+.5*r);ndk=T(mix(t,1.6,6,18)*(1.3-.6*v[3]));
+      const hz=mixe(t,4500,1300+4200*v[3],350+1100*v[3]);cut=1-Math.exp(-2*PI*hz/rate);ng=1.5/Math.sqrt(cut);
+      drive=mix(t,1.9,1.5,1.6);fresh=1;mute=0;s.hits++};
+    s.choke=()=>{mute=1};
+    const MUTE=T(8),REST=T(1.2);
+    s.tick=()=>{s.lp=(s.lp+.12/rate)%1;
+      const w=f*(1+bend+snap+hump*(down-up))/rate;bend*=bdk;snap*=sdk;up*=udk;down*=ddk;att=Math.min(1,att+atk);let b=0,e=0;
+      for(let i=0;i<K;i++){ph[i]+=w*rt[i];if(ph[i]>=1)ph[i]-=Math.floor(ph[i]);
+        if(w*rt[i]<.45)b+=Math.sin(2*PI*ph[i])*en[i];e=Math.max(e,Math.abs(en[i]));en[i]*=dk[i]*(mute?MUTE:1)}
+      p9+=w*r9;if(p9>=1)p9-=Math.floor(p9);b+=Math.sin(2*PI*p9)*e9;e9*=d9*(mute?MUTE:1);
+      const z=Math.random()*2-1;n1+=(z-n1)*cut;a1+=(z-a1)*acut;a2+=(a1-a2)*acut;aat=Math.min(1,aat+aak);n2+=(n1-n2)*cut;let c=n2*ng*nz+a2*ag*air*aat;nz*=ndk*(mute?MUTE:1);air*=adk*(mute?MUTE:1);
+      b*=att;
+      if(fresh){rest=last-b;restc=lastc-c;fresh=0} // il colpo nuovo parte da dove era il vecchio, senza scrocchi
+      b+=rest;c+=restc;rest*=REST;restc*=REST;last=b;lastc=c;s.amp=Math.min(1,e*1.6);
+      const k=Math.tanh(drive);s.out[0]=Math.tanh((b+c)*drive*1.25)/Math.max(k,.9);s.out[0]=Math.max(-1,Math.min(1,s.out[0]));
+      s.out[1]=Math.max(-1,Math.min(1,Math.tanh(b*drive*1.25)/Math.max(k,.9)));s.out[2]=Math.max(-1,Math.min(1,c*1.4));s.out[3]=s.amp;return s.out};
+    return s}
+  // Il kick (TR1) piu' il groove (TR4, clock in sedicesimi): colpi 2, 3, 4 e Scia
+  function engine(rate){
+    const k=voice(rate),h=voice(rate,true),s=k,kick=k.hit,choke=k.choke,tick=k.tick;
+    Object.assign(s,{g:[0,0,0,0],taps:0,gx:0,gy:0,glev:0,rum:0,step:0,groove:0});
+    let now=0,since=1e9,wait=-1,gap=.125*rate,lastClk=-1e9,env=0,aim=0,spd=.01,sc=0,sp=0,n1=0,n2=0;
+    const EDGE=Math.round(.003*rate),FAST=1-Math.exp(-1/(.004*rate));
+    s.hit=w=>{kick(w);since=0;s.step=0;aim=0;spd=FAST;wait=-1}; // il kick rimette in fila i colpi e zittisce il rombo
+    s.choke=()=>{choke();h.choke();aim=0;spd=FAST};
+    s.clock=()=>{const d=now-lastClk;if(d<2*rate&&d>.02*rate)gap=d;lastClk=now;if(since>EDGE)wait=EDGE}; // aspetta 3 ms: forse arriva il kick
+    // Ogni colpo fantasma batte in un altro punto, attorno al pallino
+    s.spot=n=>{const a=(n*2/3-1/6)*Math.PI,x=s.x+.5*Math.cos(a),y=s.y+.5*Math.sin(a),r=Math.max(1,Math.hypot(x,y)/.9);return[x/r,y/r]};
+    const tap=()=>{s.step=(s.step+1)%4;const g=s.g.slice(),m=s.par-4;
+      if(m>=0&&s.cv===1)g[m]+=.3*Math.sin(2*PI*s.lp);if(m>=0&&s.cv===2)g[m]+=(Math.random()-.5)*.7;
+      for(let i=0;i<4;i++)g[i]=Math.max(0,Math.min(1,g[i]));
+      sc=g[3];const l=s.step?g[s.step-1]:0;aim=l;spd=1-Math.exp(-1/(gap*.3));
+      const lv=l*Math.cos(sc*PI/2);if(lv<.02)return;
+      const[x,y]=s.spot(s.step-1);h.v=s.v.slice();h.v[2]*=.6;h.x=x;h.y=y;h.lev=.75*lv;h.hit();s.gx=x;s.gy=y;s.glev=lv;s.taps++};
+    s.tick=()=>{now++;since++;if(wait>=0&&wait--===0)tap();
+      if(now-lastClk>gap*2.5)aim=0; // clock fermo: il rombo si spegne
+      const o=tick(),a=o[0],t=s.v[0];env+=(aim-env)*spd;
+      let u=0;if(env>1e-4){const f=freq(s.v[1]);sp=(sp+f/rate)%1;const c=Math.min(.3,2*PI*f*2.2/rate);n1+=(Math.random()*2-1-n1)*c;n2+=(n1-n2)*c;
+        u=Math.tanh(mix(t,1,.75,.6)*Math.sin(2*PI*sp)+n2*mix(t,1.1,1.5,2)/Math.sqrt(c))*env*Math.sin(sc*PI/2)*.7}
+      s.rum=env*Math.sin(sc*PI/2);
+      const g=Math.max(-1,Math.min(1,h.tick()[0]+u));s.groove=g;
+      o[0]=a+g*(1-Math.abs(a));o[2]=g;return o}; // dove il kick e' forte, il groove si fa da parte
+    return s}
+  function player(sr){const e=engine(RATE);let left=0,o=0,vol=0;const p={e,vol:0,ear:0,
+    set(m){if(m.v){e.v=m.v;e.x=m.x;e.y=m.y;e.cv=m.cv;e.par=m.par;e.g=m.g;p.vol=m.vol;p.ear=m.ear}if(m.clk)e.clock();if(m.hit)e.hit(m.hit===2);if(m.choke)e.choke()},
+    fill(L,R){const step=RATE/sr;for(let i=0;i<L.length;i++){let need=step,a=0;while(need>1e-9){if(left<=1e-9){o=e.tick()[p.ear];left=1}const d=Math.min(left,need);a+=d*o;left-=d;need-=d}
+      vol+=(p.vol-vol)*.002;L[i]=R[i]=a/step*vol}},
+    state(){return[e.hits,e.hx,e.hy,e.amp,e.lp,e.taps,e.gx,e.gy,e.glev,e.rum]}};return p}
+  return{engine,player,strike,freq,RATE}};
+const D=DSP();
+</script>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
+const GL={' ':'00000',S:'34216',A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',R:'65655',T:'72222',F:'74644',X:'55255',Y:'55222',Z:'71247','#':'57575',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700'};
+const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+function tiny(s,x,y,inv){const w=s.length*4-1;for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,inv?1:0);
+[...s].forEach((k,i)=>{for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+GL[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+function line(x0,y0,x1,y1){x0|=0;y0|=0;x1|=0;y1|=0;const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;
+for(;;){put(x0,y0,1);if(x0===x1&&y0===y1)return;const q=2*e;if(q>=dy){e+=dy;x0+=sx}if(q<=dx){e+=dx;y0+=sy}}}
+const CX=64,CY=31,RIM=30,SKIN=27;
+function ring(cx,cy,r,inside,dash){const n=Math.max(8,Math.ceil(r*7));let lx=-1,ly=-1;for(let i=0;i<n;i++){const a=2*Math.PI*i/n,x=Math.round(cx+r*Math.cos(a)),y=Math.round(cy+r*Math.sin(a));
+if(x===lx&&y===ly)continue;lx=x;ly=y;if(dash&&(x+y)&1)continue;if(inside&&Math.hypot(x-CX,y-CY)>SKIN-1)continue;put(x,y,1)}}
+function disc(cx,cy,r,full){for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){const d=x*x+y*y;if(d<=r*r+r*.6)put(Math.round(cx)+x,Math.round(cy)+y,full||d>(r-1)*(r-1)+(r-1)*.6?1:0)}}
+
+const P=['TIPO','NOTA','CODA','MAZZA','COLPO 2','COLPO 3','COLPO 4','SCIA'],NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const val=[0,7,45,40,35,70,50,30],HI=[100,24,100,100,100,100,100,100],ST=[5,1,5,5,5,5,5,5];let hx=0,hy=0; // martello: da -9 a 9 per lato
+let par=0,hammer=false,shown=0,playing=false,timer=null,count=0;
+const norm=()=>val.map((x,i)=>x/HI[i]);
+const kind=()=>val[0]<25?'ELETTRO':val[0]<75?'BATTERIA':'ORGANICO';
+const trail=()=>val[7]<35?'COLPI':val[7]>65?'ROMBO':'MISTO';
+const text=i=>i===1?NAMES[val[1]%12]+(1+Math.floor(val[1]/12)):String(val[i]);
+let st=[0,0,0,0,0,0,0,0,0,0],lastTap=0,tapped=-1e9,lastHit=0,when=-1e9,px=0,py=0;
+function draw(now){buf.fill(0);const t=(now-when)/1000,amp=st[3];
+ring(CX,CY,RIM);ring(CX,CY,SKIN);
+for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4;for(let k=RIM-3;k<=RIM+1;k++)for(let w=-1;w<=1;w++){const x=Math.round(CX+k*Math.cos(a)-w*Math.sin(a)),y=Math.round(CY+k*Math.sin(a)+w*Math.cos(a));put(x,y,1)}}
+line(40,51,32,63);line(41,52,34,63);line(88,51,96,63);line(87,52,94,63);
+const IN=21,bx=CX+hx/10*IN,by=CY-hy/10*IN,qx=CX+px*IN,qy=CY-py*IN; // il pallino resta sempre dentro la pelle
+if(t<.7&&amp>.02)for(let k=0;k<3;k++){const r=(t-k*.07)*110+5;if(r>5&&r<56)ring(qx,qy,r,true,k>0||r>30)}
+// Il pallino sta dove colpisce: vuoto a riposo, pieno e grande al colpo, poi si richiude
+if(t<.16)disc(qx,qy,t<.05?6:t<.1?5:4,true);else disc(bx,by,3,false);
+if(now<shown){if(hammer){tiny('PALLINO',1,1);tiny('X'+hx,1,8,true);tiny('Y'+hy,1,16,true)}else{tiny(P[par],1,1);tiny(text(par),1,8,true);if(!par)tiny(kind(),1,16);if(par===7)tiny(trail(),1,16)}}
+// Groove: pallini piccoli dove batte ogni colpo fantasma, e la pelle che trema con il rombo
+const gt=(now-tapped)/1000;if(gt<.13)disc(CX+st[6]*IN,CY-st[7]*IN,gt<.07?1+Math.round(2*st[8]):1,true);
+if(now<shown&&!hammer&&par>3&&par<7){const a=((par-4)*2/3-1/6)*Math.PI,x=hx/10+.5*Math.cos(a),y=hy/10+.5*Math.sin(a),k=Math.max(1,Math.hypot(x,y)/.9);disc(CX+x/k*IN,CY-y/k*IN,2,false)}
+if(st[9]>.03)for(let i=0;i<96;i++){const a=i*Math.PI/48,q=24+st[9]*2.6*Math.sin(a*7+now*.05)*Math.sin(now*.031);if(i&1)put(Math.round(CX+q*Math.cos(a)),Math.round(CY+q*Math.sin(a)),1)}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0)}
+function frame(now){if(st[0]!==lastHit){lastHit=st[0];when=now;px=st[1];py=st[2]}if(st[5]!==lastTap){lastTap=st[5];tapped=now}draw(now);requestAnimationFrame(frame)}
+let ac=null,node=null;
+const state=()=>({v:norm().slice(0,4),g:norm().slice(4),x:hx/10,y:hy/10,cv:+$('cv').value,par,ear:+$('ear').value,vol:Math.pow($('vol').value/100,2)*.9});
+function send(x){if(node)node.send(Object.assign(state(),x))}
+async function audio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();
+try{const src='const D=('+DSP+')();registerProcessor("calcio",class extends AudioWorkletProcessor{constructor(){super();this.p=D.player(sampleRate);this.k=0;this.port.onmessage=e=>this.p.set(e.data)}process(i,o){this.p.fill(o[0][0],o[0][1]);if(++this.k%4===0)this.port.postMessage(this.p.state());return true}})';
+await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+const w=new AudioWorkletNode(ac,'calcio',{numberOfInputs:0,outputChannelCount:[2]});w.port.onmessage=e=>st=e.data;w.connect(ac.destination);node={send:m=>w.port.postMessage(m)}}
+catch(err){const w=ac.createScriptProcessor(512,0,2),p=D.player(ac.sampleRate);w.onaudioprocess=e=>{p.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));st=p.state()};w.connect(ac.destination);node={send:m=>p.set(m),keep:w}}}
+return ac.resume()}
+async function hit(k){await audio();send({hit:k})}
+function clock(){send({hit:$('beat').value[count++%16]==='x'?1:0,clk:$('t4').checked});timer=setTimeout(clock,15000/$('bpm').value)}
+$('play').onclick=async()=>{if(playing){playing=false;clearTimeout(timer);$('play').textContent='Suona';return}playing=true;$('play').textContent='Ferma';await audio();if(playing){count=0;clock()}};
+function touch(){shown=performance.now()+2500;$('lw').textContent=hammer?'pallino a destra e sinistra':'quale parametro';$('lb').textContent=hammer?'Premi: parametri':'Premi: pallino';
+$('what').textContent=hammer?'pallino su e giù':P[par][0]+P[par].slice(1).toLowerCase()+' '+text(par)+(par===0?' '+kind().toLowerCase():par===7?' '+trail().toLowerCase():'');send()}
+function move(dx,dy){const x=hx+dx,y=hy+dy;if(Math.hypot(x,y)<=9.3){hx=x;hy=y}touch()}
+const L=d=>{if(hammer)return move(d,0);par=(par+d+8)%8;touch()},R=d=>{if(hammer)return move(0,d);val[par]=Math.max(0,Math.min(HI[par],val[par]+d*ST[par]));touch()};
+$('lm').onclick=()=>L(-1);$('lp').onclick=()=>L(1);$('rm').onclick=()=>R(-1);$('rp').onclick=()=>R(1);
+$('lb').onclick=()=>{hammer=!hammer;touch()};$('rb').onclick=()=>hit(1);$('t3').onclick=()=>hit(2);$('t2').onclick=()=>send({choke:1});
+for(const i of['vol','cv','ear'])$(i).oninput=()=>send();
+$('bpm').oninput=()=>$('bo').textContent=$('bpm').value+' bpm';
+$('what').textContent='Tipo 0 elettro';requestAnimationFrame(frame);
+</script></body></html>

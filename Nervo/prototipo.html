@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nervo</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:16px}
+#notes{min-height:3em;margin-top:12px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="Nervo: una corda che vibra"></canvas>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);text-align:center;margin-top:12px" id="outs"></div>
+<div class="two">
+<div>Encoder sinistro: quale parametro<div class="row"><button id="lm" aria-label="Parametro precedente">←</button><button id="lp" aria-label="Parametro successivo">→</button></div></div>
+<div>Encoder destro: <b id="what"></b><div class="row"><button id="rm" aria-label="Diminuisci">←</button><button id="rp" aria-label="Aumenta">→</button></div></div></div>
+<div class="row" style="margin-top:16px"><button id="play">Suona</button><label for="bpm">Clock</label><input id="bpm" type="range" min="30" max="180" value="100" style="flex:1"><span id="bo">100 bpm</span></div>
+<div style="margin-top:20px">I quattro ingressi trigger: premi per un colpo a mano, sotto il ritmo quando suona</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px"><div><button id="t0" style="width:100%">TR1: pizzica</button><select id="d0" aria-label="Ritmo di TR1" style="font:inherit;width:100%;margin-top:6px"><option value="0">spento</option><option value="1">ogni 1 passi</option><option value="2">ogni 2 passi</option><option value="3">ogni 3 passi</option><option value="4">ogni 4 passi</option><option value="5">ogni 5 passi</option><option value="6">ogni 6 passi</option><option value="7">ogni 7 passi</option><option value="8" selected>ogni 8 passi</option><option value="11">ogni 11 passi</option><option value="16">ogni 16 passi</option></select></div><div><button id="t1" style="width:100%">TR2: pizzica al contrario</button><select id="d1" aria-label="Ritmo di TR2" style="font:inherit;width:100%;margin-top:6px"><option value="0">spento</option><option value="1">ogni 1 passi</option><option value="2">ogni 2 passi</option><option value="3">ogni 3 passi</option><option value="4">ogni 4 passi</option><option value="5">ogni 5 passi</option><option value="6">ogni 6 passi</option><option value="7">ogni 7 passi</option><option value="8">ogni 8 passi</option><option value="11" selected>ogni 11 passi</option><option value="16">ogni 16 passi</option></select></div><div><button id="t2" style="width:100%">TR3: ferma la corda</button><select id="d2" aria-label="Ritmo di TR3" style="font:inherit;width:100%;margin-top:6px"><option value="0" selected>spento</option><option value="1">ogni 1 passi</option><option value="2">ogni 2 passi</option><option value="3">ogni 3 passi</option><option value="4">ogni 4 passi</option><option value="5">ogni 5 passi</option><option value="6">ogni 6 passi</option><option value="7">ogni 7 passi</option><option value="8">ogni 8 passi</option><option value="11">ogni 11 passi</option><option value="16">ogni 16 passi</option></select></div><div><button id="t3" style="width:100%">TR4: punto a caso</button><select id="d3" aria-label="Ritmo di TR4" style="font:inherit;width:100%;margin-top:6px"><option value="0" selected>spento</option><option value="1">ogni 1 passi</option><option value="2">ogni 2 passi</option><option value="3">ogni 3 passi</option><option value="4">ogni 4 passi</option><option value="5">ogni 5 passi</option><option value="6">ogni 6 passi</option><option value="7">ogni 7 passi</option><option value="8">ogni 8 passi</option><option value="11">ogni 11 passi</option><option value="16">ogni 16 passi</option></select></div></div>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
+const G={A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',F:'74644',G:'34553',H:'55755',I:'72227',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',R:'65655',S:'34216',T:'72222',U:'55557',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','%':'51245'};
+const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+function tiny(s,x,y,right,inv){const w=s.length*4-1;if(right)x=127-w;if(inv)for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,1);
+[...s].forEach((k,i)=>{for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+G[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+
+// La corda: due onde che viaggiano in versi opposti e si rovesciano agli estremi
+const N=128;let r=new Float32Array(N),l=new Float32Array(N),lp=0;
+const P=['TENSIONE','FRENO','PUNTO'],val=[45,35,20];let par=0,shown=0,carry=0,last=0,on=false,timer=null,count=0,stop=0;
+const PICK=[13,38,75,107]; // dove ascoltano A, B, C, D
+const freq=()=>.15*Math.pow(200,val[0]/100),secs=()=>12*Math.pow(1/80,val[1]/100);
+const at=i=>r[i]+l[i];
+function step(){const x=r[N-1],y=l[0],g=Math.exp(-3.45/(secs()*freq()));
+r.copyWithin(1,0,N-1);l.copyWithin(0,1);r[0]=-y*g;const f=x*.7+lp*.3;lp=x;l[N-1]=-f*g}
+function pluck(sign,where){const p=Math.max(4,Math.min(N-5,Math.round(where*(N-1))));if(stop>0){r.fill(0);l.fill(0);lp=0}let h=0;stop=0;
+for(let i=0;i<N;i++){const t=sign*(i<p?i/p:(N-1-i)/(N-1-p))/2;r[i]+=t;l[i]+=t}
+for(let i=0;i<N;i++)h=Math.max(h,Math.abs(r[i]),Math.abs(l[i]));const m=Math.max(1,h*2);for(let i=0;i<N;i++){r[i]/=m;l[i]/=m}lp/=m;start()}
+const TR=[()=>pluck(1,val[2]/100),()=>pluck(-1,1-val[2]/100),()=>{stop=.04;start()},()=>pluck(Math.random()<.5?1:-1,.05+Math.random()*.9)];
+function draw(){buf.fill(0);let q=null;for(let x=0;x<W;x++){const y=Math.round(31.5-at(x)*30);const a=q===null?y:q<y?q+1:q>y?q-1:y;for(let k=Math.min(a,y);k<=Math.max(a,y);k++)put(x,k,1);q=y}
+if(performance.now()<shown){const s=P[par],w=s.length*4+1;for(let j=0;j<16;j++)for(let i=0;i<w+1;i++)put(i,j,0);tiny(s,1,1,false,false);tiny(String(val[par]),1,8,false,true)}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0);
+$('outs').innerHTML=PICK.map((p,k)=>'<div>Uscita '+'ABCD'[k]+'<br><b style="font-size:20px;font-variant-numeric:tabular-nums">'+(at(p)*3).toFixed(1)+' V</b></div>').join('')}
+const alive=()=>{for(let i=0;i<N;i++)if(Math.abs(at(i))>.004||Math.abs(r[i])>.004)return true;return false};
+function advance(dt){carry+=dt*freq()*2*N;let n=Math.min(20000,Math.floor(carry));carry-=Math.floor(carry);while(n-->0)step()}
+function start(){if(!on){on=true;last=performance.now();requestAnimationFrame(frame)}}
+function frame(t){const dt=Math.max(0,Math.min(.1,(t-last)/1000));last=t;advance(dt);if(stop>0){const m=stop>dt?Math.exp(-dt/.005):0;stop-=dt;for(let i=0;i<N;i++){r[i]*=m;l[i]*=m}lp*=m}voice();draw();if(alive()||t<shown||timer)requestAnimationFrame(frame);else{r.fill(0);l.fill(0);lp=0;on=false;voice();draw()}}
+// Suono di prova: A apre il filtro, B piega l'intonazione, C sposta a destra e sinistra, D il volume della seconda voce
+let ac=null,S=null;
+function audio(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();const f=ac.createBiquadFilter(),g=ac.createGain(),g2=ac.createGain(),p=ac.createStereoPanner(),a=ac.createOscillator(),b=ac.createOscillator();
+f.type='lowpass';f.Q.value=9;g.gain.value=0;g2.gain.value=0;a.type=b.type='sawtooth';a.frequency.value=110;b.frequency.value=164.8;a.connect(f);b.connect(g2).connect(f);f.connect(g).connect(p).connect(ac.destination);a.start();b.start();S={f,g,g2,p,a,b}}return ac.resume()}
+function voice(){if(!S)return;const t=ac.currentTime,[A,B,C,D]=PICK.map(at);let e=0;for(let i=0;i<N;i+=4)e=Math.max(e,Math.abs(at(i)));const s=(p,v)=>p.setTargetAtTime(v,t,.006);
+s(S.f.frequency,160*Math.pow(2,Math.abs(A)*4.5));s(S.a.detune,B*120);s(S.p.pan,Math.max(-1,Math.min(1,C)));s(S.g2.gain,Math.abs(D)*.8);s(S.g.gain,Math.min(.2,e*.3))}
+const div=k=>+$('d'+k).value;
+function tick(){for(let k=0;k<4;k++)if(div(k)&&count%div(k)===0)TR[k]();count++}
+function clock(){timer=setTimeout(clock,15000/$('bpm').value);tick()}
+$('play').onclick=()=>{if(timer){clearTimeout(timer);timer=null;count=0;$('play').textContent='Suona';return}audio();$('play').textContent='Ferma';clock();start()};
+const touch=()=>{shown=performance.now()+2500;$('what').textContent=P[par][0]+P[par].slice(1).toLowerCase();start()};
+const turn=d=>{val[par]=Math.max(0,Math.min(100,val[par]+d*5));touch()};
+$('lm').onclick=()=>{par=(par+2)%3;touch()};$('lp').onclick=()=>{par=(par+1)%3;touch()};$('rm').onclick=()=>turn(-1);$('rp').onclick=()=>turn(1);
+for(let k=0;k<4;k++)$('t'+k).onclick=()=>{audio();TR[k]()};
+$('bpm').oninput=()=>$('bo').textContent=$('bpm').value+' bpm';
+$('what').textContent='Tensione';draw();
+</script></body></html>

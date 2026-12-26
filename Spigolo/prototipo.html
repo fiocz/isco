@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spigolo</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button,select{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:16px}
+input[type=range]{flex:1;min-width:120px}
+label.c{display:flex;gap:8px;align-items:center;min-height:36px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="Spigolo: il poligono che stai suonando"></canvas>
+<div class="two">
+<div>Encoder sinistro: quale parametro<div class="row"><button id="lm" aria-label="Parametro precedente">←</button><button id="lp" aria-label="Parametro successivo">→</button></div></div>
+<div>Encoder destro: <b id="what"></b><div class="row"><button id="rm" aria-label="Diminuisci">←</button><button id="rp" aria-label="Aumenta">→</button><button id="rb">Premi</button></div></div>
+<div>Pulsanti su e giù: ottava<div class="row"><button id="od" aria-label="Ottava sotto">↓</button><button id="ou" aria-label="Ottava sopra">↑</button></div></div></div>
+<div class="row" style="margin-top:20px"><button id="play">Suona</button><select id="mode" aria-label="Cosa suona"><option value="seq">sequenza in CV1</option><option value="hold">nota tenuta</option></select>
+<label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="35"></div>
+<div class="row"><label for="bpm">Clock</label><input id="bpm" type="range" min="40" max="180" value="100"><span id="bo">100 bpm</span></div>
+<div style="margin-top:12px">
+<div class="row"><label for="cv">In CV2, sul parametro scelto</label><select id="cv"><option value="0">niente</option><option value="1">LFO lento</option><option value="2">inviluppo a ogni nota</option></select></div>
+<label class="c"><input type="checkbox" id="sub">Aggiungi l'uscita C, un'ottava sotto</label>
+<label class="c"><input type="checkbox" id="lim" checked>Limite del modulo (toglilo solo per confronto)</label></div>
+<div style="margin-top:12px">Con tutto a zero è una sinusoide pura. Il Giro oltre 50, in un senso o nell'altro, diventa veloce e segue la nota. La Piega sotto zero abbassa il volume. Premi: con gli angoli frazionari il lato resta spezzato oppure continua. Senti A a sinistra e B a destra: meglio in cuffia.</div>
+<script>
+// Motore: identico per suono, schermo e prove. Tutto a zero = sinusoide. v = Angoli, Denti, Giro, Piega, tutti da 0 a 1
+const DSP=function(){
+  const PI=Math.PI,RATE=16667,clip=x=>x<0?0:x>1?1:x;
+  // Angoli: si parte dal cerchio (infiniti lati, sinusoide) e i lati calano fino a 2,5
+  const SIDES=[0,24,16,12,10,9,8,7.5,7,6.5,6,5.5,5,4.75,4.5,4.25,4,3.75,3.5,3.25,3,2.75,2.5];
+  const inv=SIDES.map(n=>n?1/n:0),side=v=>{const x=v*(inv.length-1),i=Math.min(inv.length-2,Math.floor(x));return inv[i]+(inv[i+1]-inv[i])*(x-i)};
+  const // Giro: fino a meta' corsa e' lento (0,03-3 giri al secondo), poi segue la nota (da 0,01 a 0,62 giri per periodo)
+    fast=v=>Math.abs(v*2-1)>.501,ratio=v=>{const s=v*2-1;return Math.sign(s)*.01*Math.pow(62,Math.abs(s)*2-1)},
+    spin=(v,f)=>{const s=v*2-1,m=Math.abs(s);return m<.01?0:fast(v)?ratio(v)*f:Math.sign(s)*.03*Math.pow(100,m*2)};
+  const bounce=v=>{const w=((v+1)%4+4)%4;return w<2?w-1:3-w}; // piega di Orbita: rimbalza ai limiti
+  // Piega: sopra lo zero piega (da 1x a 5x), sotto lo zero abbassa il volume fino al silenzio
+  const gain=v=>{const f=v*2-1;return f>0?1+4*f:1+f};
+  // at: posizione contata in lati. Continuo = non riparte a ogni giro
+  function figure(ph,rot,v,out,at){
+    // Il punto gira sempre alla nota; e' la figura a ruotargli sotto, quindi l'intonazione resta ferma
+    const q=side(v[0]),g=gain(v[3]),a=2*PI*ph,p=ph-rot;let r=1;
+    if(q>1e-4){const h=PI*q,t=v[1]*.7*(PI/2-h)*Math.min(1,8*q),k=at===undefined?(p-Math.floor(p))/q:at;r=Math.cos(h+t)/Math.cos(2*h*(k-Math.floor(k))-h+t)}
+    out[0]=bounce(g*r*Math.cos(a));out[1]=bounce(g*r*Math.sin(a));return out}
+  function engine(rate){
+    const s={v:[0,0,.5,.5],e:[0,0,0,0],par:0,cv:0,cyc:0,at:0,env:0,att:0,f:65.4,ph:0,half:0,rot:0,lp:0,out:[0,0,0,0]};
+    s.reset=()=>{s.ph=0;s.half=0;s.at=0};s.trig=()=>{s.att=1};
+    s.tick=()=>{
+      s.lp=(s.lp+.12/rate)%1;for(let i=0;i<4;i++)s.e[i]=s.v[i];
+      if(s.att){s.env+=200/rate;if(s.env>=1){s.env=1;s.att=0}}else s.env*=1-4/rate;
+      if(s.cv)s.e[s.par]=clip(s.e[s.par]+(s.cv===1?.3*Math.sin(2*PI*s.lp):.5*s.env));
+      s.ph+=s.f/rate;if(s.ph>=1){s.ph-=1;s.half^=1}
+      const w=spin(s.e[2],s.f)/rate;s.rot=(s.rot+w+1)%1;
+      const q=side(s.e[0]),p=s.ph-s.rot;
+      if(s.cyc)s.at=q>1e-4?((s.at+(s.f/rate-w)/q)%1+1)%1:0;else s.at=q>1e-4?(p-Math.floor(p))/q%1:0;
+      figure(s.ph,s.rot,s.e,s.out,s.cyc?s.at:undefined);s.out[2]=Math.sin(PI*(s.ph+s.half));s.out[3]=Math.sin(2*PI*s.ph);return s.out};
+    return s}
+  // Il DAC tiene ogni valore fino al successivo: qui la media sul tratto di ogni campione audio
+  function player(sr){
+    let e=engine(RATE),rate=RATE,left=0,gain=0;const p={on:0,vol:0,sub:0};
+    return{p,get e(){return e},
+      set(m){const want=m.lim?RATE:RATE*8;if(want!==rate){const o=e;e=engine(want);Object.assign(e,{ph:o.ph,half:o.half,rot:o.rot,lp:o.lp,at:o.at,env:o.env,att:o.att});rate=want}
+        e.v=m.v;e.par=m.par;e.cv=m.cv;e.cyc=m.cyc;e.f=m.f;if(m.trig)e.trig();p.on=m.on;p.vol=m.vol;p.sub=m.sub},
+      fill(L,R){const step=rate/sr;for(let i=0;i<L.length;i++){let need=step,a=0,b=0;
+        while(need>1e-9){if(left<=1e-9){e.tick();left=1}const d=Math.min(left,need),c=p.sub?e.out[2]*.7:0;a+=d*(e.out[0]+c);b+=d*(e.out[1]+c);left-=d;need-=d}
+        gain+=((p.on?p.vol:0)-gain)*.002;L[i]=a/step*gain;R[i]=b/step*gain}}}}
+  return{figure,engine,player,SIDES,side,spin,fast,ratio,RATE}};
+const D=DSP();
+</script>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
+const GL={S:'34216',U:'55557',Z:'71247',H:'55755',A:'25755',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',N:'65555',O:'25552',P:'65644',R:'65655',T:'72222',C:'34443',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700','.':'00002'};
+const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+function tiny(s,x,y,inv){const w=s.length*4-1;for(let j=-2;j<7;j++)for(let i=-2;i<=w+1;i++)put(x+i,y+j,0);
+if(inv)for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,1);
+[...s].forEach((k,i)=>{for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+GL[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+function line(x0,y0,x1,y1){const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;
+for(;;){put(x0,y0,1);if(x0===x1&&y0===y1)return;const q=2*e;if(q>=dy){e+=dy;x0+=sx}if(q<=dx){e+=dx;y0+=sy}}}
+
+const P=['ANGOLI','DENTI','GIRO','PIEGA'];
+let cyc=0;
+const val=[0,0,0,0],LO=[0,0,-100,-100],HI=[D.SIDES.length-1,100,100,100],ST=[1,5,5,5];
+let par=0,octave=2,note=0,playing=false,shown=0,label=null,timer=null,count=0;
+const SEQ=[0,0,12,0,3,0,10,7];
+const norm=()=>val.map((x,i)=>(x-LO[i])/(HI[i]-LO[i]));
+const text=i=>i?String(val[i]):val[0]?String(D.SIDES[val[0]]):'CERCHIO';
+const freq=()=>32.7032*Math.pow(2,octave-1+note/12);
+const screen=D.engine(60);let last=performance.now(),seen=null;
+function send(trig){const m={trig,cyc,v:norm(),par,cv:+$('cv').value,f:freq(),on:playing?1:0,vol:Math.pow($('vol').value/100,2)*.5,sub:$('sub').checked,lim:$('lim').checked};
+screen.v=m.v;screen.par=par;screen.cv=m.cv;if(node)node.send(m)}
+// Col Giro veloce si disegnano tre passaggi della traiettoria vera, che scorre piano per restare leggibile
+let drift=0;
+function draw(){buf.fill(0);const v=screen.e,q=[0,0],f=D.fast(v[2]),R=f?D.ratio(v[2]):0,T=cyc&&D.SIDES[val[0]]%1?4:f?3:1,M=480*T,c=f?drift:screen.rot;let x0=0,y0=0;
+for(let i=0;i<=M;i++){const a=i/480,z=c+R*a;D.figure(a%1,z,v,q,cyc&&v[0]>0?(a-z)/D.side(v[0]):undefined);const x=Math.round(63.5+q[0]*30.5),y=Math.round(31.5-q[1]*30.5);if(i)line(x0,y0,x,y);x0=x;y0=y}
+if(performance.now()<shown){const s=label||P[par];tiny(s,2,2,false);if(!label)tiny(text(par),2,10,true)}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0)}
+function frame(t){const dt=Math.max(0,Math.min(.1,(t-last)/1000));last=t;
+if(seen){screen.rot=seen[0];screen.lp=seen[1];screen.env=seen[2];seen=null}else if(!playing){screen.lp=(screen.lp+.12*dt)%1;screen.rot=(screen.rot+(D.fast(screen.e[2])?0:D.spin(screen.e[2],0))*dt+1)%1}drift=(drift+.04*dt)%1;
+for(let i=0;i<4;i++)screen.e[i]=screen.v[i];if(screen.cv)screen.e[par]=Math.max(0,Math.min(1,screen.e[par]+(screen.cv===1?.3*Math.sin(2*Math.PI*screen.lp):playing?.5*screen.env:0)));
+draw();requestAnimationFrame(frame)}
+let ac=null,node=null;
+async function audio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();
+try{const src='const D=('+DSP+')();registerProcessor("spigolo",class extends AudioWorkletProcessor{constructor(){super();this.p=D.player(sampleRate);this.k=0;this.port.onmessage=e=>this.p.set(e.data)}process(i,o){const c=o[0];this.p.fill(c[0],c[1]);if(++this.k%6===0)this.port.postMessage([this.p.e.rot,this.p.e.lp,this.p.e.env]);return true}})';
+await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+const w=new AudioWorkletNode(ac,'spigolo',{numberOfInputs:0,outputChannelCount:[2]});w.port.onmessage=e=>seen=e.data;w.connect(ac.destination);node={send:m=>w.port.postMessage(m)}}
+catch(err){const w=ac.createScriptProcessor(1024,0,2),p=D.player(ac.sampleRate);w.onaudioprocess=e=>{p.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));seen=[p.e.rot,p.e.lp,p.e.env]};w.connect(ac.destination);node={send:m=>p.set(m),keep:w}}}
+return ac.resume()}
+function clock(){note=$('mode').value==='seq'?SEQ[count++%SEQ.length]:0;send(1);timer=setTimeout(clock,30000/$('bpm').value)}
+$('play').onclick=async()=>{if(playing){playing=false;clearTimeout(timer);send();$('play').textContent='Suona';return}playing=true;$('play').textContent='Ferma';await audio();if(playing){count=0;clock()}};
+const touch=l=>{label=l||null;shown=performance.now()+2500;$('what').textContent=P[par][0]+P[par].slice(1).toLowerCase()+' '+text(par);send()};
+const turn=d=>{val[par]=Math.max(LO[par],Math.min(HI[par],val[par]+d*ST[par]));touch()};
+const oct=d=>{octave=Math.max(0,Math.min(5,octave+d));touch('C'+octave)};
+$('lm').onclick=()=>{par=(par+3)%4;touch()};$('lp').onclick=()=>{par=(par+1)%4;touch()};$('rm').onclick=()=>turn(-1);$('rp').onclick=()=>turn(1);
+$('rb').onclick=()=>{cyc^=1;touch(cyc?'CONTINUO':'SPEZZATO')};
+$('od').onclick=()=>oct(-1);$('ou').onclick=()=>oct(1);
+for(const i of['vol','cv','sub','lim'])$(i).oninput=()=>send();
+$('bpm').oninput=()=>$('bo').textContent=$('bpm').value+' bpm';
+$('what').textContent='Angoli CERCHIO';send();requestAnimationFrame(frame);
+</script></body></html>
