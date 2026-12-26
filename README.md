@@ -8,7 +8,7 @@ The first app is a ball running around a circle, so the name fits.
 
 The on-screen words are in Italian: there is a small dictionary below.
 
-![Calcio](images/calcio.png)
+![The seven apps of ISCO](images/isco.png)
 
 ## The apps
 
@@ -129,6 +129,7 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 **Angoli** goes from a circle to fewer and fewer corners, **Denti** tilts the sides, **Giro** rotates the figure and above 50 becomes timbre, **Piega** folds above zero and is a VCA below zero. The module runs at 16.7 kHz, so bright settings on high notes are rough.
 
 ### Calcio
+![Calcio](images/calcio.png)
 
 | | |
 |---|---|
