@@ -2,7 +2,7 @@ diff --git a/software/platformio.ini b/software/platformio.ini
 index 5d46045..8389927 100644
 --- a/software/platformio.ini
 +++ b/software/platformio.ini
-@@ -209,3 +209,26 @@ build_flags =
+@@ -209,3 +209,27 @@ build_flags =
  [env:oc_dev]
  extends = env:T3
  build_flags = ${env.build_flags} -DOC_DEV -DPRINT_DEBUG
@@ -27,13 +27,14 @@ index 5d46045..8389927 100644
 +    -DENABLE_APP_SPIGOLO
 +    -DENABLE_APP_CALCIO
 +    -DENABLE_APP_OPERATORI
++    -DENABLE_APP_MOSCA
 +    -DNO_HEMISPHERE
 +    -DOC_VERSION_EXTRA="\"_isco\""
 diff --git a/software/src/OC_apps.cpp b/software/src/OC_apps.cpp
 index 446c739..5171006 100644
 --- a/software/src/OC_apps.cpp
 +++ b/software/src/OC_apps.cpp
-@@ -73,6 +73,16 @@ namespace menu = OC::menu;
+@@ -73,6 +73,17 @@ namespace menu = OC::menu;
  #include "APP_Backup.h"
  #include "APP_SETTINGS.h"
  
@@ -46,11 +47,12 @@ index 446c739..5171006 100644
 +#include "APP_SPIGOLO.h"
 +#include "APP_CALCIO.h"
 +#include "APP_OPERATORI.h"
++#include "APP_MOSCA.h"
 +
  #define DECLARE_APP(a, b, name, prefix) \
  { TWOCC<a,b>::value, name, \
    prefix ## _init, prefix ## _storageSize, prefix ## _save, prefix ## _restore, \
-@@ -94,6 +104,32 @@ static constexpr OC::App available_apps[] = {
+@@ -94,6 +105,35 @@ static constexpr OC::App available_apps[] = {
    DECLARE_APP('H','S', "Hemispheres", HEMISPHERE),
  #endif
  
@@ -78,6 +80,9 @@ index 446c739..5171006 100644
 +  #endif
 +  #ifdef ENABLE_APP_OPERATORI
 +  DECLARE_APP('A','B', "Operatori", OPERATORI),
++  #endif
++  #ifdef ENABLE_APP_MOSCA
++  DECLARE_APP('M','O', "La Mosca", MOSCA),
 +  #endif
 +
    #ifdef ENABLE_APP_CALIBR8OR

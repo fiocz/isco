@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>La Mosca</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button,select{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:16px}
+input[type=range]{flex:1;min-width:120px}
+label.c{display:flex;gap:8px;align-items:center;min-height:36px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="La mosca dentro lo schermo"></canvas>
+<div class="two">
+<div>Encoder sinistro: quale parametro<div class="row"><button id="lm" aria-label="Parametro precedente">←</button><button id="lp" aria-label="Parametro successivo">→</button></div></div>
+<div>Encoder destro: <b id="what"></b><div class="row"><button id="rm" aria-label="Diminuisci">←</button><button id="rp" aria-label="Aumenta">→</button><button id="rb">Premi</button></div></div>
+<div>Pulsanti su e giù<div class="row"><button id="up">↑ Scaccia</button><button id="dn">↓ Posati</button></div></div></div>
+<div class="row" style="margin-top:20px"><button id="play">Suona</button><select id="mode" aria-label="Cosa arriva al modulo"><option value="free">mosca libera</option><option value="seq">sequenza in CV1</option><option value="clk">clock in TR1</option></select>
+<label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="40"></div>
+<div class="row"><label for="bpm">Clock</label><input id="bpm" type="range" min="30" max="180" value="80"><span id="bo">80 bpm</span></div>
+<div style="margin-top:12px"><div class="row">Cosa senti <select id="hear" aria-label="Cosa senti"><option value="0">il ronzio (uscita D)</option><option value="1">un synth suonato dalla mosca (A, B, C)</option><option value="2">tutti e due</option></select></div>
+<div class="row"><label for="cv">In CV, sul parametro scelto</label><select id="cv"><option value="0">niente</option><option value="1">LFO lento</option></select></div></div>
+<div class="row" style="margin-top:12px"><span id="meter" style="font-variant-numeric:tabular-nums"></span></div>
+<div style="margin-top:12px">A segue la posizione orizzontale, B quella verticale, C dà un trigger a ogni virata, atterraggio, decollo e passo. Premi a destra: C resta invece alto finché vola. Taglia va dal moscerino al moscone, Nervi decide quanto gira, Volo quanto corre, Sonno quanto sta posata.</div>
+<script>
+// Motore: identico per suono, schermo e prove. v = Taglia, Nervi, Volo, Sonno, tutti da 0 a 1
+const DSP=function(){
+  const PI=Math.PI,RATE=16667,SLOW=16,WX=1,WY=.5,clip=x=>x<0?0:x>1?1:x,mix=(a,b,k)=>a+(b-a)*k;
+  const FLY=0,LANDING=1,STOP=2,WALK=3,GROOM=4;
+  const R=Math.random,sym=()=>R()*2-1,expo=m=>-m*Math.log(1-R()*.98);
+  const beat=t=>440*Math.pow(80/440,t);       // battiti d'ala al secondo: moscerino 440, mosca 190, moscone 80
+  const pace=v=>.25*Math.pow(24,v);           // velocita' di volo, in mezzi schermi al secondo
+  // La mosca. Tutto quello che e' lento si muove circa mille volte al secondo
+  function fly(){
+    const m={x:0,y:0,z:.5,th:.6,v:.8,st:FLY,left:.4,turn:0,spin:0,zt:.5,vz:0,boost:0,bout:4,rest:0,leg:0,curve:0,cruise:1,event:0,turns:0,steps:0,rub:0,power:1,hop:0};
+    const land=()=>{m.st=LANDING;m.left=.35;m.turn=0};
+    const sit=()=>{const r=R();m.st=r<.36?STOP:r<.74?WALK:GROOM;m.left=m.st===STOP?.15+expo(.5):m.st===WALK?.2+expo(.5):.4+expo(1);m.curve=sym()*3;m.rub=0};
+    const lift=e=>{m.st=FLY;m.bout=0;m.boost=e;m.th+=sym()*1.2;m.v=.4;m.zt=.3+.7*R();m.left=.12+.2*R();m.turn=0;m.event=1};
+    // Quanto spazio c'e' davanti in una direzione, prima del bordo
+    const room=a=>{const c=Math.cos(a),q=Math.sin(a);return Math.min(c>0?(WX-m.x)/c:c<0?(-WX-m.x)/c:9,q>0?(WY-m.y)/q:q<0?(-WY-m.y)/q:9)};
+    const veer=n=>{ // virata: circa 90 gradi in 70 millesimi, dalla parte con piu' spazio
+      const a=(90+25*(R()+R()-1)*1.6)*PI/180,l=room(m.th+a),r=room(m.th-a),near=Math.min(l,r)<.35;
+      const side=near?(l>r?1:-1):R()<.5?1:-1;m.turn=.05+.04*R();m.spin=side*a/m.turn;m.event=1;m.turns++;
+      const lo=.6*Math.pow(.07,n),hi=lo*40,u=R();m.left=m.turn+1/(1/lo-u*(1/lo-1/hi)); // tanti tratti brevi, pochi lunghi
+      m.cruise=.6+.8*Math.log((m.left-m.turn)/lo)/Math.log(40);m.zt=clip(m.zt+sym()*.45)};
+    m.scare=()=>{if(m.st===FLY){m.boost=1;m.left=0}else{lift(1);m.hop=1}};
+    m.sit=()=>{if(m.st===FLY)land();else if(m.st!==LANDING)m.rest+=2};
+    m.step=(dt,v)=>{
+      const[,n,vo,s]=v,V=pace(vo);m.event=m.hop;m.hop=0;m.left-=dt;m.boost*=1-2.2*dt;
+      if(m.st===FLY||m.st===LANDING){
+        m.bout+=dt;
+        if(m.turn>0){m.th+=m.spin*Math.min(dt,m.turn);m.turn-=dt}else m.th+=sym()*Math.sqrt(dt)*.5;
+        const go=V*m.cruise*(1+2*m.boost);
+        if(m.st===FLY){m.v+=(go*(m.turn>0?.6:1)-m.v)*Math.min(1,9*dt);
+          // Vede il muro venirle incontro e gira prima di toccarlo
+          if(m.turn<=0&&(m.left<=0||room(m.th)<m.v*.11+.05))veer(n);
+          if(s>.005&&R()<dt/(14*Math.pow(.05,s))&&m.bout>.3)land();
+          m.vz=(m.zt-m.z)*3.5;m.z+=m.vz*dt}
+        else{m.v*=1-6*dt;m.vz=-m.z*9;m.z+=m.vz*dt;if(m.left<=0){m.z=0;m.vz=0;m.v=0;m.rest=expo(.7*Math.pow(40,s)*(1.5-n))+.3;m.event=1;sit();m.st=STOP;m.left=.12+.3*R()}}
+      }else{
+        m.rest-=dt;
+        if(m.st===WALK){const w=.22+.3*vo;m.v+=(w-m.v)*Math.min(1,30*dt);m.th+=m.curve*dt;const l=m.leg;m.leg=(m.leg+(5+6*vo)*dt)%1;if(m.leg<l||(l<.5&&m.leg>=.5)){m.event=1;m.steps++}if(room(m.th)<.08)m.th+=(m.curve>0?1:-1)*9*dt}
+        else m.v*=1-Math.min(1,40*dt);
+        if(m.st===GROOM)m.rub=(m.rub+7*dt)%1;
+        if(m.left<=0){if(m.rest<=0)lift(.4);else sit()}
+      }
+      m.x+=Math.cos(m.th)*m.v*dt;m.y+=Math.sin(m.th)*m.v*dt;
+      if(Math.abs(m.x)>WX){m.x=Math.sign(m.x)*WX;if(m.turn<=0)m.th=PI-m.th}if(Math.abs(m.y)>WY){m.y=Math.sign(m.y)*WY;if(m.turn<=0)m.th=-m.th}
+      m.power+=((m.st===FLY||m.st===LANDING?1:0)-m.power)*Math.min(1,45*dt)};
+    return m}
+  function engine(rate){
+    const s={v:[.5,.45,.4,.3],e:[.5,.45,.4,.3],par:0,cv:0,oct:0,gate:0,m:fly(),n:0,px:0,py:0,ph:0,half:0,amp:1,t:0,jit:1,hold:0,lp:0,loud:1,f:190,h1:1,h2:1,air:0,flap:0,flut:0,wan:0,push:0,lp1:0,lp2:0,hiss:0,cut:.5,near:0,was:0,out:[0,0,0,0]};
+    const every=Math.round(rate/RATE*SLOW);
+    s.tick=()=>{
+      if(s.n--<=0){s.n=every-1;const dt=every/rate;s.lp=(s.lp+.1*dt)%1;for(let i=0;i<4;i++)s.e[i]=s.v[i];if(s.cv)s.e[s.par]=clip(s.e[s.par]+.35*Math.sin(2*PI*s.lp));
+        const m=s.m;m.step(dt,s.e);if(m.event)s.hold=.01;
+        const up=m.st<=1?1:0;
+          // Il battito non sta mai fermo: vaga piano, spinge nelle virate e al decollo, cede quando le ali si fermano
+          s.wan+=sym()*.03-s.wan*.004;s.flut+=sym()*.3-s.flut*.13;
+          if(up&&!s.was)s.push=1;s.push+=((m.turn>0?.75:m.boost*.8)-s.push)*(s.push>.75?.02:.05);
+          s.f=beat(s.e[0])*Math.pow(2,s.oct)*(1+.19*s.push+.04*Math.min(2,m.v/2)+.12*s.wan+.02*s.flut-.04*m.vz)*(.62+.38*m.power);
+          // Chi ascolta sta davanti allo schermo, in basso. Davanti alla mosca domina il battito, di lato l'ottava, dietro il soffio
+          const dx=-m.x,dy=.95-m.y,face=(dx*Math.cos(m.th)+dy*Math.sin(m.th))/Math.hypot(dx,dy),side=1-face*face;
+          s.h1+=(.22+.78*Math.abs(face)-s.h1)*.03;s.h2+=(.3+.7*side-s.h2)*.03;s.air+=((face<0?-face:0)*.8+.12-s.air)*.03;
+          s.near=1-m.z;const dist=1/(1+2.4*m.z);
+          s.loud=m.power*dist*(1+.3*s.push)*(1+.3*s.flut);s.cut=1-Math.exp(-2*PI*(1500+5000*Math.pow(1-m.z,1.4))/rate);
+          s.was=up}
+      s.hold=Math.max(0,s.hold-1/rate);
+      const m=s.m;s.px+=(m.x-s.px)*400/rate;s.py+=(m.y-s.py)*400/rate;
+      // Ronzio: ogni mezzo battito fa ripartire una vibrazione piu' acuta che si spegne subito
+      s.ph+=2*s.f/rate;if(s.ph>=1){s.ph-=1;s.half^=1;s.t=0;s.jit=1+.12*sym()}s.t+=1/rate;
+      const p=(s.ph+s.half)/2;
+        // Le ali spingono aria: il colpo in giu' e' piu' forte del ritorno. Lo scatto a fine corsa fa le armoniche
+        const down=s.half?.6:1,q=s.ph,snap=Math.exp(-3.6*q)*(1-Math.exp(-60*q));
+        const edge=Math.sin(2*PI*Math.min(2600,s.f*5.4)*s.t+.5*Math.sin(2*PI*q))+.5*Math.sin(2*PI*Math.min(4300,s.f*11.7)*s.t)*Math.exp(-5*q);
+        s.hiss+=(sym()-s.hiss)*.45;
+        let w=.4*s.h1*Math.sin(2*PI*p)+.36*s.h2*Math.sin(4*PI*p+.9)+.17*Math.sin(6*PI*p+.4)+1.25*down*(1+.35*(s.jit-1)*4)*snap*edge*(.5+.5*s.near)+s.air*s.hiss*(.35+.65*down*(1-q));
+        w*=s.loud;s.lp1+=(w-s.lp1)*s.cut;s.lp2+=(s.lp1-s.lp2)*s.cut;const y=s.lp1*.45+s.lp2*.75;
+        s.out[0]=s.px/WX;s.out[1]=-s.py/WY;s.out[2]=s.gate?(m.st===FLY||m.st===LANDING?1:0):s.hold>0?1:0;
+        s.out[3]=Math.tanh(y*1.1);
+      return s.out};
+    return s}
+  function player(sr){
+    let e=engine(RATE),left=0,vol=0,env=0,was=0,ph=0,lo=0,note=110,cut=.1;const p={on:0,vol:0,hear:0},SC=[0,3,5,7,10];
+    return{p,get e(){return e},
+      set(m){if(m.fly)Object.assign(e.m,m.fly);e.v=m.v;e.par=m.par;e.cv=m.cv;e.oct=m.oct;e.gate=m.gate;if(m.scare)e.m.scare();if(m.sit)e.m.sit();p.on=m.on;p.vol=m.vol;p.hear=m.hear},
+      fill(L,R){const step=RATE/sr;for(let i=0;i<L.length;i++){let need=step,d=0;
+        while(need>1e-9){if(left<=1e-9){e.tick();left=1}const q=Math.min(left,need);d+=q*e.out[3];left-=q;need-=q}d/=step;
+        // Il synth di prova: A fa la nota, B apre il filtro, C fa partire l'inviluppo
+        const g=e.out[2];if(g&&!was){const n=Math.round((e.out[0]+1)*7);note=82.4*Math.pow(2,Math.floor(n/5)+SC[n%5]/12);env=1}was=g;env*=1-5/sr;
+        ph=(ph+note/sr)%1;cut=.015+.25*Math.pow((e.out[1]+1)/2,2);lo+=((ph*2-1)*env-lo)*cut;
+        vol+=((p.on?p.vol:0)-vol)*.002;const pan=.5+.4*e.out[0],b=p.hear===1?0:d*1.1,y=p.hear===0?0:lo*.8;L[i]=vol*(b*(1-pan)*1.3+y);R[i]=vol*(b*pan*1.3+y)}}}}
+  return{engine,player,fly,beat,pace,RATE,SLOW,FLY,LANDING,STOP,WALK,GROOM,WX,WY}};
+const D=DSP();
+</script>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
+const GL={S:'34216',U:'55557',Z:'71247',H:'55755',A:'25755',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',N:'65555',O:'25552',B:'65656',V:'55552',M:'57755',F:'74644',P:'65644',R:'65655',T:'72222',C:'34443',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700','.':'00002'};
+const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+const flip=(x,y)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]^=1};
+function tiny(s,x,y,inv){const w=s.length*4-1;for(let j=-2;j<7;j++)for(let i=-2;i<=w+1;i++)put(x+i,y+j,0);
+if(inv)for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,1);
+[...s].forEach((k,i)=>{if(k!==' ')for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+GL[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+function line(x0,y0,x1,y1){const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;
+for(;;){put(x0,y0,1);if(x0===x1&&y0===y1)return;const q=2*e;if(q>=dy){e+=dy;x0+=sx}if(q<=dx){e+=dx;y0+=sy}}}
+
+
+const P=['TAGLIA','NERVI','VOLO','SONNO'],val=[50,45,40,30];
+let par=0,gate=0,playing=false,shown=0,label=null,timer=null,count=0,seen=null,last=performance.now(),wing=0;
+const SEQ=[0,0,12,0,3,0,10,7];let oct=0;
+const screen=D.engine(D.RATE);
+function send(x){const m=Object.assign({v:val.map(a=>a/100),par,cv:+$('cv').value,oct,gate,on:playing?1:0,vol:Math.pow($('vol').value/100,2)*.9,hear:+$('hear').value},x);
+Object.assign(screen,{v:m.v,par,cv:m.cv,oct,gate});if(!playing){if(m.scare)screen.m.scare();if(m.sit)screen.m.sit()}if(node)node.send(m)}
+// La mosca vista da sopra, contro il vetro: piu' e' vicina piu' e' grande
+function drawFly(m,size){
+const L=(29*size)/(1+1.1*m.z),cx=63.5+m.x*(63.5-9),cy=31.5+m.y*2*(31.5-8),c=Math.cos(m.th),s=Math.sin(m.th),air=m.st<=1;
+const at=(u,w)=>[Math.round(cx+(u*c-w*s)*L),Math.round(cy+(u*s+w*c)*L)];
+const seg=(a,b,p,q)=>{const[x0,y0]=at(a,b),[x1,y1]=at(p,q);line(x0,y0,x1,y1)};
+const oval=(u,w,a,b,v,edge)=>{const r=Math.ceil(Math.max(a,b)*L)+1,[X,Y]=at(u,w);for(let y=Y-r;y<=Y+r;y++)for(let x=X-r;x<=X+r;x++){const dx=(x-cx)/L,dy=(y-cy)/L,du=dx*c+dy*s-u,dw=-dx*s+dy*c-w,d=(du/a)**2+(dw/b)**2;if(d<=1&&(!edge||edge(x,y)))put(x,y,v)}};
+const LEG=[[.2,.44,.36],[.08,.02,.5],[-.02,-.42,.42]];
+for(const k of[-1,1])for(let i=0;i<3;i++){const[b,f,w]=LEG[i],tri=((i+(k>0?1:0))%2)*.5;let u=f,q=w;
+if(air){u=f*.5-.12;q=w*.42}else{if(m.st===3){const p=(m.leg+tri)%1;u+=(p<.5?p*2:2-p*2)*.2-.1}if(m.st===4&&i===0){u=.56+.05*Math.sin(2*Math.PI*m.rub+(k>0?0:Math.PI));q=.05}}
+const ku=(b+u)/2+(i===0?.05:i===2?-.02:0),kw=air?q*.8:Math.max(.2,q*.72);seg(b,k*.08,ku,k*kw);seg(ku,k*kw,u,k*q)}
+if(air){wing^=1;for(const k of[-1,1])for(let j=0;j<=26;j++){const a=(62+j*2.6)*Math.PI/180;for(let r=.16;r<.62;r+=.7/L){const[x,y]=at(.12+Math.cos(a)*r,k*Math.sin(a)*r);if((x+y+wing)%2===0&&(r>.5||(x+wing)%3===0))put(x,y,1)}}}
+oval(-.2,0,.29,.175,0);oval(-.22,0,.25,.14,1);oval(.12,0,.19,.16,0);oval(.12,0,.155,.13,1);oval(.33,0,.09,.13,1);
+if(!air)for(const k of[-1,1]){let p=null;for(let j=0;j<=22;j++){const a=j/22*2*Math.PI,e=.3*Math.cos(a),f=.105*Math.sin(a),g=k*.24,u=.08-.33-e*Math.cos(g)-f*Math.sin(g)*k*0,w=k*(.1+.085)+(e*Math.sin(.24)*k+f);const q=at(u,w);if(p)line(...p,...q);p=q}}}
+function draw(){buf.fill(0);drawFly(screen.m,.72+.56*screen.e[0]);
+if(performance.now()<shown){const t=label||P[par];tiny(t,2,2,false);if(!label)tiny(String(val[par]),2,10,true)}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0)}
+const V=x=>(x<0?'−':'+')+Math.abs(x*3).toFixed(1)+' V';let blink=0;
+function frame(t){const dt=Math.max(0,Math.min(.1,(t-last)/1000));last=t;
+if(playing&&seen){Object.assign(screen.m,seen.m);screen.e=seen.e;if(seen.n)blink=t+90;seen=null}
+else if(!playing){const n=Math.round(dt*D.RATE/D.SLOW);for(let i=0;i<n;i++){screen.lp=(screen.lp+.1*D.SLOW/D.RATE)%1;screen.e=screen.v.slice();if(screen.cv)screen.e[par]=Math.max(0,Math.min(1,screen.e[par]+.35*Math.sin(2*Math.PI*screen.lp)));screen.m.step(D.SLOW/D.RATE,screen.e);if(screen.m.event)blink=t+90}}
+const m=screen.m;$('meter').textContent='A '+V(m.x)+'   B '+V(-m.y*2)+'   C '+((gate?m.st<=1:t<blink)?'●':'○');
+draw();requestAnimationFrame(frame)}
+const pack=(p,n)=>({m:Object.fromEntries(Object.entries(p.e.m).filter(a=>typeof a[1]==='number')),e:p.e.e.slice(),n});
+let ac=null,node=null;
+async function audio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();
+try{const src='const D=('+DSP+')(),pack='+pack+';registerProcessor("mosca",class extends AudioWorkletProcessor{constructor(){super();this.p=D.player(sampleRate);this.k=0;this.t=0;this.port.onmessage=e=>this.p.set(e.data)}process(i,o){const c=o[0];this.p.fill(c[0],c[1]);if(this.p.e.hold>0)this.t=1;if(++this.k%6===0){this.port.postMessage(pack(this.p,this.t));this.t=0}return true}})';
+await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+const w=new AudioWorkletNode(ac,'mosca',{numberOfInputs:0,outputChannelCount:[2]});w.port.onmessage=e=>seen=e.data;w.connect(ac.destination);node={send:m=>w.port.postMessage(m)}}
+catch(err){const w=ac.createScriptProcessor(1024,0,2),p=D.player(ac.sampleRate);w.onaudioprocess=e=>{p.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));seen=pack(p,p.e.hold>0)};w.connect(ac.destination);node={send:m=>p.set(m),keep:w}}}
+return ac.resume()}
+const mine=()=>Object.fromEntries(Object.entries(screen.m).filter(a=>typeof a[1]==='number'));
+function clock(){const k=$('mode').value;oct=k==='seq'?SEQ[count++%SEQ.length]/12:0;send(k==='clk'?{scare:1}:{});timer=setTimeout(clock,(k==='clk'?60000:30000)/$('bpm').value)}
+$('play').onclick=async()=>{if(playing){playing=false;clearTimeout(timer);oct=0;send();$('play').textContent='Suona';return}$('play').textContent='Ferma';const f=mine();await audio();playing=true;seen=null;send({fly:f});count=0;clock()};
+const touch=l=>{label=l||null;shown=performance.now()+2500;$('what').textContent=P[par][0]+P[par].slice(1).toLowerCase()+' '+val[par];send()};
+const turn=d=>{val[par]=Math.max(0,Math.min(100,val[par]+d*5));touch()};
+$('lm').onclick=()=>{par=(par+3)%4;touch()};$('lp').onclick=()=>{par=(par+1)%4;touch()};$('rm').onclick=()=>turn(-1);$('rp').onclick=()=>turn(1);
+$('rb').onclick=()=>{gate^=1;touch(gate?'C IN VOLO':'C A SCATTI')};
+$('up').onclick=()=>send({scare:1});$('dn').onclick=()=>send({sit:1});
+for(const i of['vol','cv','hear'])$(i).oninput=()=>send();
+$('bpm').oninput=()=>$('bo').textContent=$('bpm').value+' bpm';
+$('what').textContent='Taglia 50';send();requestAnimationFrame(frame);
+</script></body></html>

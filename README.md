@@ -1,6 +1,6 @@
 # ISCO
 
-Eight full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
+Nine full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
 Every app uses the whole display and all the jacks. What you see is what comes out.
 
 ISCO is the *innermost stable circular orbit*: the last circle you can ride around a black hole before you fall in.
@@ -8,7 +8,7 @@ The first app is a ball running around a circle, so the name fits.
 
 The on-screen words are in Italian: there is a small dictionary below.
 
-![The eight apps of ISCO](images/isco.png)
+![The nine apps of ISCO](images/isco.png)
 
 ## The apps
 
@@ -22,6 +22,7 @@ The on-screen words are in Italian: there is a small dictionary below.
 | **Spigolo** | A stereo oscillator that draws polygons. It starts as a pure sine. |
 | **Calcio** | A physically modelled kick drum with a groove. Move the ball, change the sound. |
 | **Operatori** | An FM oscillator with two operators, the letters A and B. Bring them together and they mix. |
+| **La Mosca** | A fly living inside the screen. Its flight and its steps become CVs and triggers, and you can hear it buzz. |
 
 **[Read the manual](MANUAL.md)**: how every app works, all the controls, and patches to start with.
 
@@ -43,8 +44,8 @@ If you had the first ISCO, with Hemisphere, set up your apps again after updatin
 
 ## What has been tested
 
-- All eight apps are tested on a computer against a mock module (`./test.sh`).
-- This build runs on one real module, a µO_c with a Teensy 3.2. Operatori has been played on it.
+- All nine apps are tested on a computer against a mock module (`./test.sh`).
+- This build runs on one real module, a µO_c with a Teensy 3.2. Operatori and La Mosca have been played on it.
 - The separate CV inputs of Spigolo are newer: tested on the computer, **not yet on a module**.
 
 This is a hobby project, with no warranty. Use it at your own risk.
@@ -159,6 +160,22 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 
 **Vicino** brings the letters together, which is the amount of FM. **Rapporto** is the frequency ratio of B to A, **Ritorno** is feedback, and **Colpo** throws the letters against each other at every trigger.
 
+### La Mosca
+![La Mosca](images/mosca.png)
+
+| | |
+|---|---|
+| Left encoder | parameter: Taglia, Nervi, Volo, Sonno |
+| Right encoder | its value (press: C gives triggers, or a gate while it flies) |
+| Up / down buttons | scare it / make it land |
+| TR1 / TR2 | scare it / make it land |
+| CV1 / CV2 / CV3 / CV4 | Taglia (1 V/oct) / Nervi / Volo / Sonno |
+| A, B | horizontal and vertical position |
+| C | 0 to 5 V: a trigger at every turn, landing, take-off and step |
+| D | the buzz |
+
+**Taglia** goes from a gnat to a big fat fly, **Nervi** is how often it turns, **Volo** is how fast it flies, **Sonno** is how long it stays down.
+
 ## Small dictionary
 
 | Italian | English | | Italian | English |
@@ -175,6 +192,9 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 | Piega | fold | | Vicino | close |
 | Rapporto | ratio | | Ritorno | feedback |
 | Scambio | exchange | | Intreccio | tangle |
+| Mosca | fly | | Taglia | size |
+| Nervi | nerves | | Volo | flight |
+| Sonno | sleep | | C a scatti / in volo | C in triggers / while flying |
 
 ## Build it yourself
 

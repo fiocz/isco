@@ -12,6 +12,7 @@ For installation and build instructions, see the [README](README.md).
 - [Spigolo](#spigolo): polygon oscillator
 - [Calcio](#calcio): kick drum
 - [Operatori](#operatori): FM oscillator
+- [La Mosca](#la-mosca): a fly
 
 ## Things all the apps share
 
@@ -25,7 +26,7 @@ For installation and build instructions, see the [README](README.md).
 
 **Pitch.** Pitch inputs and outputs follow 1 V per octave.
 
-**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio and Operatori the words appear when you touch a control and go away after 2.5 seconds.
+**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori and La Mosca the words appear when you touch a control and go away after 2.5 seconds.
 
 ---
 
@@ -374,3 +375,56 @@ The letters show what you hear: every row moves with the wave of that oscillator
 - Vicino 0, Rapporto 1.41, Colpo 80 and a rhythm into TR1: every note is a bell.
 - An envelope into CV2 and the same gate into a VCA: the classic FM bass, with Rapporto at 1 or 2.
 - A left and B right: two different sounds that share the same movement.
+
+---
+
+## La Mosca
+
+*La mosca* means the fly. There is one inside the screen, and it does what it wants. It flies, turns, lands, walks, cleans its front legs and leaves again. Where it goes and what it does come out as CVs and triggers, and you can hear it buzz.
+
+![La Mosca](images/mosca.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | choose Taglia, Nervi, Volo or Sonno |
+| Right encoder | change its value |
+| Right encoder, press | C *a scatti* (triggers) or *in volo* (a gate while it flies) |
+| Up button | scare it away |
+| Down button | make it land |
+
+| Jack | What it does |
+|---|---|
+| TR1 | scare it away |
+| TR2 | make it land; if it is already down, it rests longer |
+| CV1 | adds to Taglia, 1 V per octave on the buzz |
+| CV2 | adds to Nervi |
+| CV3 | adds to Volo |
+| CV4 | adds to Sonno |
+| A, B | horizontal and vertical position, ±3 V |
+| C | triggers of 10 ms, or a gate, 0 to 5 V |
+| D | the buzz |
+
+**Taglia** (size) goes from a gnat, about 440 wingbeats per second, to a big fat fly, about 80. In the middle there is a housefly, about 190. With CV1 a higher note also makes the fly smaller.
+
+**Nervi** (nerves) is how often it turns. More nerves, more triggers.
+
+**Volo** (flight) is how fast it flies. It walks a bit faster too.
+
+**Sonno** (sleep) is how often it lands and how long it stays down. At 0 it never lands on its own.
+
+**The output C.** *A scatti*: one trigger at every turn, landing, take-off and step, so a walk is a quick burst. *In volo*: high as long as it is in the air.
+
+**How real is it?** The movements follow what biologists measured on real flies:
+- Flies go straight and then turn sharply, by [about 90°](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1831497/), with many short stretches and a few long ones.
+- A turn takes [about 70 ms](https://pmc.ncbi.nlm.nih.gov/articles/PMC5634948).
+- A housefly beats its wings [130 to 190 times per second](https://pmc.ncbi.nlm.nih.gov/articles/PMC9504876), depending on how it is measured.
+- The buzz [changes with the side you hear it from](https://research-information.bris.ac.uk/en/publications/sound-radiation-around-a-flying-fly/): the wingbeat in front, the octave above at the sides, a breath of air behind.
+
+The speed is slowed down, or you would not see it. How often it lands is our own choice.
+
+**Good to know.** The buzz follows CV1, but it always wanders a little: it is a fly, not an oscillator. It is louder and brighter when the fly is close, and silent when it is down.
+
+**Try this**
+- A into a quantizer, B into a filter and C into an envelope: the fly plays your synth.
+- A into the pan and D into the audio input of a panner: it flies around your head.
+- A slow clock into TR1 and Sonno at 100: it sleeps, jumps at every clock and goes back to sleep.
