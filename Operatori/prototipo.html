@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Operatori</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button,select{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:16px}
+input[type=range]{flex:1;min-width:120px}
+label.c{display:flex;gap:8px;align-items:center;min-height:36px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="Operatori: le lettere A e B"></canvas>
+<div class="two">
+<div>Encoder sinistro: quale parametro<div class="row"><button id="lm" aria-label="Parametro precedente">←</button><button id="lp" aria-label="Parametro successivo">→</button><button id="lb">Premi</button></div></div>
+<div>Encoder destro: <b id="what"></b><div class="row"><button id="rm" aria-label="Diminuisci">←</button><button id="rp" aria-label="Aumenta">→</button><button id="rb">Premi</button></div></div>
+<div>Pulsanti su e giù: ottava<div class="row"><button id="od" aria-label="Ottava sotto">↓</button><button id="ou" aria-label="Ottava sopra">↑</button></div></div></div>
+<div class="row" style="margin-top:20px"><button id="play">Suona</button><select id="mode" aria-label="Cosa suona"><option value="seq">sequenza in CV1</option><option value="hold">nota tenuta</option></select>
+<label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="35"></div>
+<div class="row"><label for="bpm">Clock</label><input id="bpm" type="range" min="40" max="180" value="100"><span id="bo">100 bpm</span></div>
+<div style="margin-top:12px">
+<div class="row"><label for="cv">In CV2, sul parametro scelto</label><select id="cv"><option value="0">niente</option><option value="1">LFO lento</option><option value="2">inviluppo a ogni nota</option></select></div>
+<label class="c"><input type="checkbox" id="sub">Aggiungi l'uscita C, un'ottava sotto</label>
+<label class="c"><input type="checkbox" id="lim" checked>Limite del modulo (toglilo solo per confronto)</label></div>
+<div style="margin-top:12px">Lontane, A e B sono due sinusoidi pulite. Pi&ugrave; si avvicinano, pi&ugrave; ognuna modula l'altra. Rapporto &egrave; quanto corre B rispetto ad A. Ritorno fa modulare ogni lettera da s&eacute; stessa. Colpo le butta una contro l'altra a ogni nota. Premi a sinistra: un colpo a mano. Premi a destra: scambio pulito oppure intreccio, pi&ugrave; selvaggio. Senti A a sinistra e B a destra: meglio in cuffia.</div>
+<script>
+// Motore: identico per suono, schermo e prove. v = Vicino, Rapporto, Ritorno, Colpo, tutti da 0 a 1
+const DSP=function(){
+  const PI=Math.PI,RATE=16667,TOP=7500,clip=x=>x<0?0:x>1?1:x,sin=p=>Math.sin(2*PI*p);
+  const RATIOS=[.25,.5,.75,1,1.25,1.41,1.5,2,2.41,3,3.5,4,5,6,7,8];
+  const ratio=v=>RATIOS[Math.round(clip(v)*(RATIOS.length-1))];
+  const depth=k=>1.3*k*k;       // quanto si modulano, in giri di fase: piano da lontano, forte quando si toccano
+  const back=v=>.19*v;          // quanto una lettera modula se stessa: da sinusoide a dente di sega
+  // Sulle note alte la modulazione si ferma prima che il suono superi il limite del modulo
+  const room=(car,mod,rate)=>Math.max(0,(TOP*rate/RATE-car)/mod-1)/(2*PI);
+  const calm=(f,rate)=>clip((TOP*rate/RATE/f-1)/16);
+  function engine(rate){
+    const s={v:[0,7/15,0,0],e:[0,7/15,0,0],par:0,cv:0,loop:0,f:65.4,a:0,b:0,half:0,lp:0,env:0,att:0,hit:0,amt:0,k:0,
+      a1:0,a2:0,b1:0,b2:0,oa:0,ob:0,out:[0,0,0,0]};
+    s.trig=()=>{s.att=1};s.strike=x=>{s.amt=x===undefined?s.v[3]:x;s.up=1};
+    s.move=dt=>{
+      s.lp=(s.lp+.12*dt)%1;for(let i=0;i<4;i++)s.e[i]=s.v[i];
+      if(s.att){s.env+=200*dt;if(s.env>=1){s.env=1;s.att=0}}else s.env*=Math.max(0,1-4*dt);
+      if(s.cv)s.e[s.par]=clip(s.e[s.par]+(s.cv===1?.3*Math.sin(2*PI*s.lp):.5*s.env));
+      if(s.up){s.hit+=250*dt;if(s.hit>=1){s.hit=1;s.up=0}}else s.hit*=Math.max(0,1-6*dt);
+      const want=s.e[0]+(1-s.e[0])*s.amt*s.hit;s.k+=(want-s.k)*Math.min(1,600*dt)};
+    s.tick=()=>{
+      s.move(1/rate);
+      let r=ratio(s.e[1]);while(r*s.f>TOP*rate/RATE)r/=2;
+      s.a+=s.f/rate;if(s.a>=1){s.a-=1;s.half^=1}s.b=(s.b+s.f*r/rate)%1;
+      const fb=s.f*r,soft=1-.5*s.e[2],d=depth(s.k)*(s.loop?.32:1),da=Math.min(d,room(s.f,fb,rate)*soft),db=Math.min(d,room(fb,s.f,rate)*soft);
+      const ga=back(s.e[2])*calm(s.f,rate),gb=back(s.e[2])*calm(fb,rate);
+      const A=sin(s.a+ga*(s.a1+s.a2)*.5),B=sin(s.b+gb*(s.b1+s.b2)*.5);s.a2=s.a1;s.a1=A;s.b2=s.b1;s.b1=B;
+      // Scambio: ognuna riceve l'altra pulita. Intreccio: riceve l'altra gia' modulata, e il giro si chiude
+      const ma=s.loop?s.ob:B,mb=s.loop?s.oa:A;
+      const x=sin(s.a+ga*(s.a1+s.a2)*.5+da*ma),y=sin(s.b+gb*(s.b1+s.b2)*.5+db*mb);
+      s.oa=s.loop?(s.oa+x)*.5:x;s.ob=s.loop?(s.ob+y)*.5:y;
+      s.out[0]=x;s.out[1]=y;s.out[2]=(x+y)*.5;s.out[3]=Math.sin(PI*(s.a+s.half));return s.out};
+    return s}
+  // Il DAC tiene ogni valore fino al successivo: qui la media sul tratto di ogni campione audio
+  function player(sr){
+    let e=engine(RATE),rate=RATE,left=0,vol=0;const p={on:0,vol:0,sub:0};
+    return{p,get e(){return e},
+      set(m){const want=m.lim?RATE:RATE*8;if(want!==rate){const o=e;e=engine(want);for(const k of['a','b','half','lp','env','att','hit','amt','up','k'])e[k]=o[k];rate=want}
+        e.v=m.v;e.par=m.par;e.cv=m.cv;e.loop=m.loop;e.f=m.f;if(m.trig){e.trig();if(m.v[3])e.strike()}if(m.hand)e.strike(1);p.on=m.on;p.vol=m.vol;p.sub=m.sub},
+      fill(L,R){const step=rate/sr;for(let i=0;i<L.length;i++){let need=step,a=0,b=0;
+        while(need>1e-9){if(left<=1e-9){e.tick();left=1}const d=Math.min(left,need),c=p.sub?e.out[3]*.7:0;a+=d*(e.out[0]+c);b+=d*(e.out[1]+c);left-=d;need-=d}
+        vol+=((p.on?p.vol:0)-vol)*.002;L[i]=a/step*vol;R[i]=b/step*vol}}}}
+  return{engine,player,RATIOS,ratio,depth,back,sin,RATE}};
+const D=DSP();
+</script>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
+const GL={S:'34216',U:'55557',Z:'71247',H:'55755',A:'25755',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',N:'65555',O:'25552',B:'65656',V:'55552',M:'57755',P:'65644',R:'65655',T:'72222',C:'34443',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700','.':'00002'};
+const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+const flip=(x,y)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]^=1};
+function tiny(s,x,y,inv){const w=s.length*4-1;for(let j=-2;j<7;j++)for(let i=-2;i<=w+1;i++)put(x+i,y+j,0);
+if(inv)for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,1);
+[...s].forEach((k,i)=>{if(k!==' ')for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+GL[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+function line(x0,y0,x1,y1){const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;
+for(;;){put(x0,y0,1);if(x0===x1&&y0===y1)return;const q=2*e;if(q>=dy){e+=dy;x0+=sx}if(q<=dx){e+=dx;y0+=sy}}}
+
+const P=['VICINO','RAPPORTO','RITORNO','COLPO'];
+let loop=0;
+const val=[0,7,0,0],LO=[0,0,0,0],HI=[100,D.RATIOS.length-1,100,100],ST=[4,1,5,5];
+let par=0,octave=2,note=0,playing=false,shown=0,label=null,timer=null,count=0;
+const SEQ=[0,0,12,0,3,0,10,7];
+const norm=()=>val.map((x,i)=>(x-LO[i])/(HI[i]-LO[i]));
+const text=i=>i===1?String(D.RATIOS[val[1]]):String(val[i]);
+const freq=()=>32.7032*Math.pow(2,octave-1+note/12);
+const screen=D.engine(60);let last=performance.now(),seen=null;
+function send(trig,hand){const m={trig,hand,loop,v:norm(),par,cv:+$('cv').value,f:freq(),on:playing?1:0,vol:Math.pow($('vol').value/100,2)*.5,sub:$('sub').checked,lim:$('lim').checked};
+screen.v=m.v;screen.par=par;screen.cv=m.cv;screen.loop=loop;screen.f=m.f;if(!node||!playing){if(hand)screen.strike(1)}if(node)node.send(m)}
+// Le due lettere, piene. Dove si sovrappongono il bianco torna nero.
+// Ogni riga della lettera si sposta con l'onda vera di quella lettera: lontane sono dritte, vicine si contorcono
+const LW=50,LH=54,PEN=12;
+const inA=(x,y)=>{const t=y/(LH-1),c=(LW-1)/2,o=c*t*.76+PEN/2,d=Math.abs(x-c);return d<=o&&(d>=o-PEN*1.08&&d<=o||y>=LH*.58&&y<LH*.58+PEN*.8)};
+const inB=(x,y)=>{x-=4;if(x<0)return false;if(x<PEN)return true;const up=y<LH*.5,h=LH*.5+1,cy=up?h/2-.5:LH-h/2-.5,ry=h/2,R=up?LW-10:LW-5,flat=R-ry-4;
+const k=(X,Y,r1,r2,f)=>Math.abs(Y)<=r2&&(X<=f||((X-f)/r1)**2+(Y/r2)**2<=1),Y=y-cy;return k(x,Y,R-flat,ry,flat)&&!k(x,Y,R-flat-PEN,ry-PEN*.72,flat)};
+const shape=f=>{const m=[];for(let y=0;y<LH;y++){m.push([]);for(let x=0;x<LW;x++)m[y].push(f(x,y)?1:0)}return m},MA=shape(inA),MB=shape(inB);
+let roll=0;
+function draw(){buf.fill(0);const k=screen.k,r=D.ratio(screen.e[1]),d=D.depth(k)*(loop?.32:1),g=screen.e[2]*.19,gap=38*(1-k),sway=9*k*k+5*screen.e[2];
+const own=p=>D.sin(p+g*D.sin(p+g*D.sin(p)));
+for(let y=0;y<LH;y++){const p=y/LH+roll,A=own(p),B=own(p*r);
+const xa=Math.round(39.5-gap+sway*D.sin(p+g*A+d*B)),xb=Math.round(39.5+gap+sway*D.sin(p*r+g*B+d*A));
+for(let x=0;x<LW;x++){if(MA[y][x])flip(xa+x,y+5);if(MB[y][x])flip(xb+x,y+5)}}
+if(performance.now()<shown){const s=label||P[par];tiny(s,2,2,false);if(!label)tiny(text(par),2,10,true)}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0)}
+function frame(t){const dt=Math.max(0,Math.min(.1,(t-last)/1000));last=t;
+roll=(roll+.15*dt)%4;if(seen){[screen.lp,screen.env,screen.k]=seen;seen=null;screen.e=screen.v.slice();if(screen.cv)screen.e[par]=Math.max(0,Math.min(1,screen.e[par]+(screen.cv===1?.3*Math.sin(2*Math.PI*screen.lp):.5*screen.env)))}else if(!playing)for(let i=0;i<8;i++)screen.move(dt/8);
+draw();requestAnimationFrame(frame)}
+let ac=null,node=null;
+async function audio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();
+try{const src='const D=('+DSP+')();registerProcessor("operatori",class extends AudioWorkletProcessor{constructor(){super();this.p=D.player(sampleRate);this.k=0;this.port.onmessage=e=>this.p.set(e.data)}process(i,o){const c=o[0];this.p.fill(c[0],c[1]);if(++this.k%6===0)this.port.postMessage([this.p.e.lp,this.p.e.env,this.p.e.k]);return true}})';
+await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+const w=new AudioWorkletNode(ac,'operatori',{numberOfInputs:0,outputChannelCount:[2]});w.port.onmessage=e=>seen=e.data;w.connect(ac.destination);node={send:m=>w.port.postMessage(m)}}
+catch(err){const w=ac.createScriptProcessor(1024,0,2),p=D.player(ac.sampleRate);w.onaudioprocess=e=>{p.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));seen=[p.e.lp,p.e.env,p.e.k]};w.connect(ac.destination);node={send:m=>p.set(m),keep:w}}}
+return ac.resume()}
+function clock(){note=$('mode').value==='seq'?SEQ[count++%SEQ.length]:0;send(1);timer=setTimeout(clock,30000/$('bpm').value)}
+$('play').onclick=async()=>{if(playing){playing=false;clearTimeout(timer);send();$('play').textContent='Suona';return}playing=true;$('play').textContent='Ferma';await audio();if(playing){count=0;clock()}};
+const touch=l=>{label=l||null;shown=performance.now()+2500;$('what').textContent=P[par][0]+P[par].slice(1).toLowerCase()+' '+text(par);send()};
+const turn=d=>{val[par]=Math.max(LO[par],Math.min(HI[par],val[par]+d*ST[par]));touch()};
+const oct=d=>{octave=Math.max(0,Math.min(5,octave+d));touch('C'+octave)};
+$('lm').onclick=()=>{par=(par+3)%4;touch()};$('lp').onclick=()=>{par=(par+1)%4;touch()};$('rm').onclick=()=>turn(-1);$('rp').onclick=()=>turn(1);
+$('lb').onclick=()=>send(0,1);
+$('rb').onclick=()=>{loop^=1;touch(loop?'INTRECCIO':'SCAMBIO')};
+$('od').onclick=()=>oct(-1);$('ou').onclick=()=>oct(1);
+for(const i of['vol','cv','sub','lim'])$(i).oninput=()=>send();
+$('bpm').oninput=()=>$('bo').textContent=$('bpm').value+' bpm';
+$('what').textContent='Vicino 0';send();requestAnimationFrame(frame);
+</script></body></html>

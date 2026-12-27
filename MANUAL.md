@@ -11,6 +11,7 @@ For installation and build instructions, see the [README](README.md).
 - [Nervo](#nervo): plucked string
 - [Spigolo](#spigolo): polygon oscillator
 - [Calcio](#calcio): kick drum
+- [Operatori](#operatori): FM oscillator
 
 ## Things all the apps share
 
@@ -24,7 +25,7 @@ For installation and build instructions, see the [README](README.md).
 
 **Pitch.** Pitch inputs and outputs follow 1 V per octave.
 
-**Quiet screens.** In Pentacolo, Nervo, Spigolo and Calcio the words appear when you touch a control and go away after 2.5 seconds.
+**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio and Operatori the words appear when you touch a control and go away after 2.5 seconds.
 
 ---
 
@@ -326,3 +327,50 @@ On output A the groove makes room for the kick, as with a sidechain.
 - A into the mixer and C into a reverb or distortion: only the groove gets dirty.
 - D into the VCA of a bass, inverted, for a real sidechain.
 - A slow LFO into CV2 with Mazza selected: a drummer who never hits twice with the same strength.
+
+---
+
+## Operatori
+
+*Operatori* means operators, the oscillators of an FM synth. Here they are two big letters, A and B. Far apart they are two clean sines. The closer they get, the more each one modulates the other, and when they mix you get full FM.
+
+The letters show what you hear: every row moves with the wave of that oscillator, and where they overlap white turns back to black.
+
+![Operatori](images/operatori.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | choose Vicino, Rapporto, Ritorno or Colpo |
+| Left encoder, press | one hit by hand, at full force |
+| Right encoder | change its value |
+| Right encoder, press | *scambio* (exchange) or *intreccio* (tangle) |
+| Up, down buttons | octave, C0 to C5 |
+
+| Jack | What it does |
+|---|---|
+| TR1 | hit: the letters crash together and go back |
+| TR2 | sync: both waves restart |
+| CV1 | pitch, 1 V per octave |
+| CV2 | adds to Vicino |
+| CV3 | adds to Rapporto |
+| CV4 | adds to Ritorno |
+| A, B | the two letters, ±3 V |
+| C | both letters together |
+| D | sine, one octave below A |
+
+**Vicino** (close) is the distance between the letters, so it is the amount of FM. It starts gently and gets strong when they touch.
+
+**Rapporto** (ratio) is how fast B runs compared with A: 0.25, 0.5, 0.75, 1, 1.25, 1.41, 1.5, 2, 2.41, 3, 3.5, 4, 5, 6, 7 or 8. Whole numbers sound like notes, 1.41 and 2.41 sound like bells. CV3 moves from one ratio to the next, without sliding.
+
+**Ritorno** (feedback) makes each letter modulate itself too, from a sine towards a saw.
+
+**Colpo** (hit) is how hard TR1 throws the letters together. They meet in about 10 ms and drift back in about half a second. It has no CV. At 0, TR1 does nothing.
+
+**Exchange or tangle.** With *scambio* each letter receives the other one clean, and the sound stays in tune and clear. With *intreccio* each one receives the other already modulated, so they chase each other. Near the end of Vicino it gets wild.
+
+**Good to know.** The module works at 16.7 kHz. On high notes the FM is held back to keep the sound under that limit, and above 7.5 kHz B drops by an octave.
+
+**Try this**
+- Vicino 0, Rapporto 1.41, Colpo 80 and a rhythm into TR1: every note is a bell.
+- An envelope into CV2 and the same gate into a VCA: the classic FM bass, with Rapporto at 1 or 2.
+- A left and B right: two different sounds that share the same movement.

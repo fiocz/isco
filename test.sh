@@ -4,12 +4,12 @@ cd "$(dirname "$0")" || exit 1
 here=$(pwd)
 out=$(mktemp -d)
 bad=0
-for app in Orbita Quadriade Numeri Pentacolo Nervo Spigolo Calcio; do
+for app in Orbita Quadriade Numeri Pentacolo Nervo Spigolo Calcio Operatori; do
   p="$here/$app/prova"
   mkdir -p "$out/$app"
   cp "$p"/*.bin "$out/$app/" 2>/dev/null
   case $app in
-    Spigolo|Calcio) data="suono_prototipo.bin schermi_prototipo.bin" ;;
+    Spigolo|Calcio|Operatori) data="suono_prototipo.bin schermi_prototipo.bin" ;;
     Pentacolo) data="schermi_prototipo.bin scale_prototipo.bin" ;;
     Nervo) data="corda_prototipo.bin schermi_prototipo.bin" ;;
     *) data= ;;

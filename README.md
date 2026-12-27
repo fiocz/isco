@@ -1,6 +1,6 @@
 # ISCO
 
-Seven full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
+Eight full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
 Every app uses the whole display and all the jacks. What you see is what comes out.
 
 ISCO is the *innermost stable circular orbit*: the last circle you can ride around a black hole before you fall in.
@@ -8,7 +8,7 @@ The first app is a ball running around a circle, so the name fits.
 
 The on-screen words are in Italian: there is a small dictionary below.
 
-![The seven apps of ISCO](images/isco.png)
+![The eight apps of ISCO](images/isco.png)
 
 ## The apps
 
@@ -21,6 +21,7 @@ The on-screen words are in Italian: there is a small dictionary below.
 | **Nervo** | A plucked string. Four points of the same string become four CVs. |
 | **Spigolo** | A stereo oscillator that draws polygons. It starts as a pure sine. |
 | **Calcio** | A physically modelled kick drum with a groove. Move the ball, change the sound. |
+| **Operatori** | An FM oscillator with two operators, the letters A and B. Bring them together and they mix. |
 
 **[Read the manual](MANUAL.md)**: how every app works, all the controls, and patches to start with.
 
@@ -37,14 +38,14 @@ It replaces the firmware you have now, so save your settings and keep a copy of 
 
 To pick an app, long-press the right encoder. In the app list, long-press the right encoder again to save.
 
-`isco-T32-no-hemisphere.hex` is the same without the Hemisphere app, with much more free space for your own apps.
+ISCO does not include the Hemisphere app: leaving it out gives our own apps almost half of the memory.
+If you had the first ISCO, with Hemisphere, set up your apps again after updating: the saved settings move to another place.
 
 ## What has been tested
 
-- All seven apps are tested on a computer against a mock module (`./test.sh`).
-- The seven apps have been loaded on one real module, a µO_c with a Teensy 3.2.
+- All eight apps are tested on a computer against a mock module (`./test.sh`).
+- This build runs on one real module, a µO_c with a Teensy 3.2. Operatori has been played on it.
 - The separate CV inputs of Spigolo are newer: tested on the computer, **not yet on a module**.
-- The no-Hemisphere file compiles, but has never run on a module.
 
 This is a hobby project, with no warranty. Use it at your own risk.
 
@@ -143,6 +144,21 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 
 **Tipo** goes from electronic to acoustic to organic. **Colpo 2, 3, 4** are the ghost hits between kicks, and **Scia** turns them into a low rumble.
 
+### Operatori
+![Operatori](images/operatori.png)
+
+| | |
+|---|---|
+| Left encoder | parameter: Vicino, Rapporto, Ritorno, Colpo (press: hit) |
+| Right encoder | its value (press: clean exchange or tangle) |
+| Up / down buttons | octave |
+| TR1 / TR2 | hit / sync |
+| CV1 / CV2 / CV3 / CV4 | pitch (1 V/oct) / Vicino / Rapporto / Ritorno |
+| A, B | the two letters |
+| C, D | both together / one octave below |
+
+**Vicino** brings the letters together, which is the amount of FM. **Rapporto** is the frequency ratio of B to A, **Ritorno** is feedback, and **Colpo** throws the letters against each other at every trigger.
+
 ## Small dictionary
 
 | Italian | English | | Italian | English |
@@ -156,7 +172,9 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 | Angoli | corners | | Colpo | hit |
 | Denti | teeth | | Scia | trail |
 | Giro | turn | | Pallino | ball |
-| Piega | fold | | | |
+| Piega | fold | | Vicino | close |
+| Rapporto | ratio | | Ritorno | feedback |
+| Scambio | exchange | | Intreccio | tangle |
 
 ## Build it yourself
 
@@ -167,7 +185,6 @@ You need git and [PlatformIO](https://platformio.org).
 ```
 
 The script downloads the exact Phazerville version we use, adds the apps and compiles.
-Use `./build.sh senza` to leave Hemisphere out.
 
 Some folders also have a `prototipo.html`: open it in a browser to try the app without a module.
 
