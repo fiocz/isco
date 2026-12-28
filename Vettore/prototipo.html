@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vettore</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button,select{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:16px}
+input[type=range]{flex:1;min-width:120px}
+label.c{display:flex;gap:8px;align-items:center;min-height:36px;margin-top:8px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="Vettore: le lettere A, B, C e D negli angoli e una pallina"></canvas>
+<div class="row"><button id="play">Suona</button><select id="mode" aria-label="Cosa suona"><option value="seq">sequenza in CV1</option><option value="hold">nota tenuta</option></select>
+<label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="40"></div>
+<div class="row"><label for="bpm">Trigger</label><input id="bpm" type="range" min="10" max="240" value="50"><span id="bo"></span></div>
+<div class="row"><label class="c"><input type="checkbox" id="tr" checked> Il trigger fa ripartire la pallina (TR1)</label></div>
+<div class="two">
+<div>Encoder sinistro: quale parametro<div class="row"><button id="lm" aria-label="Parametro precedente">←</button><button id="lp" aria-label="Parametro successivo">→</button><button id="lb">Lancia</button></div></div>
+<div>Encoder destro: <b id="what"></b><div class="row"><button id="rm" aria-label="Diminuisci">←</button><button id="rp" aria-label="Aumenta">→</button></div></div>
+<div>Pulsanti su e giù: <b id="ow"></b><div class="row"><button id="od" aria-label="Ottava sotto">↓</button><button id="ou" aria-label="Ottava sopra">↑</button></div></div></div>
+<div class="row" style="margin-top:16px"><label for="sb">Pallina</label><select id="sb"><option value="2">piccola</option><option value="3" selected>media</option><option value="5">grande</option></select></div>
+<div class="row"><label for="cv">In CV2 e CV3, la posizione</label><select id="cv"><option value="0">niente</option><option value="1">due LFO lenti</option></select></div>
+<label class="c"><input type="checkbox" id="vca">Aggiungi un VCA dopo il modulo: ogni nota si spegne</label>
+<p>Ogni lettera è un'onda. La pallina le mescola: più è vicina a una lettera, più senti la sua onda. Attorno alla pallina gira una luna, ed è lei che si sente: Luna è quanto è lontana (a zero sparisce), Giri è quante volte gira a ogni giro della pallina. Ogni lettera ha anche la sua ottava: scegli Onda A, B, C o D e usa i pulsanti su e giù. Con gli altri parametri gli stessi pulsanti spostano tutte. Gira senza fermarsi; ogni trigger la fa ripartire da capo, o le fa cambiare strada. A sinistra senti l'uscita A, a destra l'uscita B, che segue la pallina con un po' di ritardo. Puoi anche trascinare la pallina sullo schermo, solo qui nel prototipo.</p>
+<script>
+// Motore: lo stesso per suono, schermo e prove. Posizioni da 0 a 1: A in alto a sinistra, B in alto a destra, C in basso a sinistra, D in basso a destra
+const DSP=function(){
+  const PI=Math.PI,T=2*PI,RATE=16667,TOP=7800,N=512,LEV=9,clip=x=>x<0?0:x>1?1:x;
+  const fold=x=>{x=(x+1)/4;x-=Math.floor(x);return x<.5?4*x-1:3-4*x};
+  const NAMES=['SINE','TRIANGOLO','SEGA','QUADRA','ORBITA','SPIGOLO','NERVO','ORGANO','GOLA','VETRO'];
+  const poly=(p,n)=>{const a=T*p,s=T/n,m=((a%s)+s)%s-s/2,r=Math.cos(s/2)/Math.cos(m);return r*Math.sin(a)};
+  const SHAPE=[p=>Math.sin(T*p),p=>fold(4*p),p=>1-2*p,p=>p<.5?1:-1,
+    p=>fold(6.3*Math.sin(T*p)),                                   // la sinusoide piegata di Orbita
+    p=>fold(2.3*poly(p,3)+.25),                                   // il triangolo che gira di Spigolo
+    p=>{let y=0;for(let k=1;k<40;k++)y+=Math.sin(PI*k*.13)*Math.sin(T*k*p)/k*Math.exp(-k*.03);return y}, // la corda di Nervo, pizzicata vicino al bordo
+    p=>Math.sin(T*p)+.7*Math.sin(2*T*p)+.5*Math.sin(3*T*p)+.45*Math.sin(4*T*p)+.35*Math.sin(6*T*p)+.3*Math.sin(8*T*p),
+    p=>{const w=.5+.5*Math.cos(T*p);return w*w*w*(Math.cos(6*T*p)+.8*Math.cos(15*T*p)+.12)},
+    p=>Math.sin(T*p)+.9*Math.sin(5*T*p)+.8*Math.sin(9*T*p)+.65*Math.sin(16*T*p)+.5*Math.sin(23*T*p)];
+  // Di ogni onda nove versioni, da 255 armonici a uno: sulle note alte si usa quella che non fischia
+  const TAB=SHAPE.map((f,id)=>{const M=2048,x=Array.from({length:M},(_,i)=>f((i+.5)/M)),H=255,a=[0],b=[0];
+    const C=Float64Array.from({length:M},(_,i)=>Math.cos(T*i/M)),S=Float64Array.from({length:M},(_,i)=>Math.sin(T*i/M));
+    for(let k=1;k<=H;k++){let c=0,s=0;for(let i=0;i<M;i++){const j=k*i%M;c+=x[i]*C[j];s+=x[i]*S[j]}a.push(c*2/M);b.push(s*2/M)}
+    // Le fondamentali tutte in fase: cosi' mescolandole non si cancellano
+    const ph=Math.atan2(a[1],b[1]);for(let k=1;k<=H;k++){const z=k*ph+(id===8?.37:id===6?.21:0)*k*(k-1),c=Math.cos(z),s=Math.sin(z),A=a[k]*c-b[k]*s,B=b[k]*c+a[k]*s;a[k]=A;b[k]=B}
+    const lev=[];for(let l=0;l<LEV;l++){const h=Math.max(1,Math.floor(256/2**l)-(l<8?1:0)),t=new Float32Array(N+1);
+      for(let k=1;k<=h;k++){const w=h>3?.5+.5*Math.cos(PI*.75*k/h):1;for(let i=0;i<N;i++){const j=(k*i%N)*4;t[i]+=w*(a[k]*C[j]+b[k]*S[j])}}
+      let p=0,r=0;for(const y of t){p=Math.max(p,Math.abs(y));r+=y*y}const g=Math.min(.98/p,.5/Math.sqrt(r/N));
+      for(let i=0;i<N;i++)t[i]*=g;t[N]=t[0];lev.push(t)}
+    if(id<2||id>5)lev[0]=lev[1];                                  // queste non hanno armonici cosi' alti: una tabella in meno sul modulo
+    return lev});
+  const level=f=>{let l=0;while(l<LEV-1&&(Math.max(1,(256>>l)-1))*f>TOP)l++;return l};
+  const PATHS=['CERCHIO','OTTO','LETTERE','RIMBALZO','A CASO'];
+  const secs=v=>.03*Math.pow(700,v);                              // da 30 millesimi a 21 secondi
+  const SQ=[[0,0],[1,0],[1,1],[0,1],[0,0]];
+  function where(path,u,m){                                       // il punto del percorso, u da 0 a 1
+    if(path===0){const a=T*(.625+u);return[.5+.5*Math.cos(a),.5+.5*Math.sin(a)]}
+    if(path===1){const a=T*(.875+u);return[wide(Math.sin(a)),wide(Math.sin(2*a))]}
+    if(path===2){const q=Math.min(3.9999,u*4),i=Math.floor(q),t=q-i;return[SQ[i][0]+(SQ[i+1][0]-SQ[i][0])*t,SQ[i][1]+(SQ[i+1][1]-SQ[i][1])*t]}
+    if(path===3){const w=z=>{z=((z%2)+2)%2;return z>1?2-z:z};return[w(m[0]+m[2]*u),w(m[1]+m[3]*u)]}
+    const v=1-u;return[v*v*m[0]+2*u*v*m[2]+u*u*m[4],v*v*m[1]+2*u*v*m[3]+u*u*m[5]]}
+  // Al quadrato: vicino a una lettera comanda lei, in mezzo suonano tutte
+  const weights=(x,y)=>{const a=(1-x)*(1-y),b=x*(1-y),c=(1-x)*y,d=x*y,n=a*a+b*b+c*c+d*d;return[a*a/n,b*b/n,c*c/n,d*d/n]};
+  const wide=z=>.5+.5*Math.sin(1.9*z);                                   // l'otto arriva fino alle lettere
+  // La luna gira attorno alla pallina, un numero intero di volte a ogni giro: tonda sullo schermo, fino a 26 pixel
+  // La pallina fa sempre il suo percorso intero; la luna, quando arriva a un bordo, rimbalza indietro
+  const back=z=>z<0?-z:z>1?2-z:z;
+  const moon=(x,y,p,d)=>[back(x+26/117*d*Math.cos(T*p)),back(y+26/53*d*Math.sin(T*p))];
+  function engine(rate){
+    const s={w:[0,2,5,8],oc:[0,0,0,0],path:0,time:.55,f:65.4,cv:0,u:0,go:0,run:0,tn:0,luna:0,giri:5,mx:.03,my:.03,x:.03,y:.03,bx:.03,by:.03,lx:.03,ly:.03,m:[0,0,0,0,0,0],p:0,lt:0,seed:4321,hand:0,out:[0,0,0,0]};
+    let W=weights(.03,.03),V=W,n=0;const l=[0,0,0,0],mu=[4,4,4,4];
+    const rnd=()=>{s.seed=(Math.imul(s.seed,1664525)+1013904223)|0;return(s.seed>>>0)/4294967296};
+    const leg=()=>{                                               // A caso: ogni tratto va verso un'altra lettera, mai quella dov'e' gia'
+      const here=(s.bx>.5?1:0)+(s.by>.5?2:0),to=(here+1+Math.floor(rnd()*3))%4,q=()=>.22*rnd()*rnd();
+      s.m=[s.bx,s.by,rnd(),rnd(),to&1?1-q():q(),to&2?1-q():q()]};
+    s.trig=()=>{s.u=0;s.go=1;s.run=s.path;s.tn++;
+      if(s.path===3){const a=T*rnd(),q=2.6+rnd();s.m=[s.bx,s.by,Math.cos(a)*q,Math.sin(a)*q,0,0]}
+      if(s.path===4)leg()};
+    s.grab=(x,y)=>{s.go=0;s.bx=clip(x);s.by=clip(y)};
+    s.move=dt=>{s.lt+=dt;
+      if(s.go){if(s.run!==s.path)s.trig();                       // gira finche' non arriva un altro trigger
+        s.u+=dt/secs(s.time);
+        while(s.u>=1){s.u-=1;if(s.run===3)for(const i of[0,1])s.m[i]=(s.m[i]+s.m[i+2])%2;if(s.run===4){[s.bx,s.by]=[s.m[4],s.m[5]];leg()}}
+        [s.bx,s.by]=where(s.run,s.u,s.m)}
+      else s.u=(s.u+dt/secs(s.time))%1;
+      const a=s.cv?.35:0,x=clip(s.bx+a*Math.sin(T*.11*s.lt)),y=clip(s.by+a*Math.sin(T*.173*s.lt)),k=Math.min(1,dt*600);
+      s.x+=(x-s.x)*k;s.y+=(y-s.y)*k;
+      const z=Math.min(1,dt/(.004+.12*secs(s.time)));s.lx+=(s.x-s.lx)*z;s.ly+=(s.y-s.ly)*z;
+      [s.mx,s.my]=moon(s.x,s.y,s.u*s.giri,s.luna)};   // l'uscita B segue la pallina in ritardo
+    s.tick=()=>{if(n--<=0){n=7;s.move(8/rate);W=weights(s.mx,s.my);V=weights(...moon(s.lx,s.ly,s.u*s.giri-.25,s.luna));
+        for(let j=0;j<4;j++){let o=s.oc[j];while(o>-2&&s.f*2**o>TOP)o--;mu[j]=2**(o+2);l[j]=level(s.f*2**o)}}
+      s.p+=s.f/4/rate;if(s.p>=1)s.p-=1;let a=0,b=0;              // un solo contatore lungo due ottave: le lettere restano agganciate
+      for(let j=0;j<4;j++){const q=(s.p*mu[j]%1)*N,i=q|0,r=q-i,t=TAB[s.w[j]][l[j]],v=t[i]+(t[i+1]-t[i])*r;a+=W[j]*v;b+=V[j]*v}
+      s.out[0]=a;s.out[1]=b;s.out[2]=2*s.mx-1;s.out[3]=1-2*s.my;return s.out};
+    return s}
+  // Il modulo tiene ogni valore fino al successivo: qui la media sul tratto di ogni campione audio
+  function player(sr){const e=engine(RATE),p={on:0,vol:0,vca:0},step=RATE/sr;let left=0,vol=0,env=1;
+    return{e,set(m){e.w=m.w;e.oc=m.oc;e.path=m.path;e.time=m.time;e.luna=m.luna;e.giri=m.giri;e.f=m.f;e.cv=m.cv;if(m.trig)e.trig();if(m.trig||m.hit)env=1;if(m.grab)e.grab(...m.grab);p.on=m.on;p.vol=m.vol;p.vca=m.vca;p.d=Math.exp(-1/(sr*(m.dec||.4)))},
+      fill(L,R){for(let i=0;i<L.length;i++){let need=step,a=0,b=0;
+        while(need>1e-9){if(left<=1e-9){e.tick();left=1}const d=Math.min(left,need);a+=d*e.out[0];b+=d*e.out[1];left-=d;need-=d}
+        env*=p.d||1;vol+=((p.on?p.vol*(p.vca?env:1):0)-vol)*.004;L[i]=a/step*vol;R[i]=b/step*vol}}}}
+  return{engine,player,moon,RATE,NAMES,PATHS,TAB,where,weights,secs,level}};
+const D=DSP();
+</script>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
+const GL={'+':'02720',Q:'25563',S:'34216',U:'55557',Z:'71247',H:'55755',A:'25755',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',N:'65555',O:'25552',B:'65656',V:'55552',M:'57755',P:'65644',R:'65655',T:'72222',C:'34443',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700','.':'00002'};
+const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+const flip=(x,y)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]^=1};
+function tiny(s,x,y,inv){const w=s.length*4-1;for(let j=-2;j<7;j++)for(let i=-2;i<=w+1;i++)put(x+i,y+j,0);
+if(inv)for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,1);
+[...s].forEach((k,i)=>{if(k!==' ')for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+GL[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+function line(x0,y0,x1,y1){const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;
+for(;;){put(x0,y0,1);if(x0===x1&&y0===y1)return;const q=2*e;if(q>=dy){e+=dy;x0+=sx}if(q<=dx){e+=dx;y0+=sy}}}
+
+
+const P=['PERCORSO','TEMPO','LUNA','GIRI','ONDA A','ONDA B','ONDA C','ONDA D'];
+const val=[4,45,50,5,0,2,9,8],HI=[D.PATHS.length-1,100,100,32,9,9,9,9],LO=[0,0,0,1,0,0,0,0],ST=[1,5,5,1,1,1,1,1];
+const oc=[-1,0,0,1];let par=0,octave=2,note=0,playing=false,shown=0,label=null,timer=null,count=0;
+const SEQ=[0,0,7,0,3,0,10,5];
+const freq=()=>32.7032*Math.pow(2,octave-1+note/12);
+const time=()=>{const s=D.secs(val[1]/100);return s<1?Math.round(s*1000)+' MS':s.toFixed(1)+' S'};
+const text=i=>i===0?D.PATHS[val[0]]:i===1?time():i<4?String(val[i]):D.NAMES[val[i]];
+const screen=D.engine(D.RATE);let last=performance.now(),seen=null;
+function send(trig,grab,hit){const m={trig,grab,hit,w:val.slice(4),luna:val[2]/100,giri:val[3],oc:oc.slice(),path:val[0],time:val[1]/100,f:freq(),cv:+$('cv').value,on:playing?1:0,vol:Math.pow($('vol').value/100,2)*.8,vca:$('vca').checked,dec:18/$('bpm').value};
+screen.w=m.w;screen.oc=m.oc;screen.path=m.path;screen.time=m.time;screen.luna=m.luna;screen.giri=m.giri;screen.cv=m.cv;screen.f=m.f;
+if(!(node&&playing)){if(trig)screen.trig();if(grab)screen.grab(...grab)}if(node)node.send(m)}
+
+// Le lettere di Operatori, piene e tagliate nette, disegnate su 50 x 54 e poi portate alla misura che serve
+const LW=50,LH=54,PEN=13;
+const inA=(x,y)=>{const t=y/(LH-1),c=(LW-1)/2,q=c*t*.76+PEN/2,d=Math.abs(x-c);return d<=q&&(d>=q-PEN*1.08||y>=LH*.58&&y<LH*.58+PEN*.8)};
+const bowl=(X,Y,r1,r2,f)=>Math.abs(Y)<=r2&&(X<=f||((X-f)/r1)**2+(Y/r2)**2<=1);
+const inB=(x,y)=>{x-=4;if(x<0)return false;if(x<PEN)return true;const up=y<LH*.5,h=LH*.5+1,cy=up?h/2-.5:LH-h/2-.5,ry=h/2,R=up?LW-10:LW-5,flat=R-ry-4,Y=y-cy;
+return bowl(x,Y,R-flat,ry,flat)&&!bowl(x,Y,R-flat-PEN,ry-PEN*.72,flat)};
+const inD=(x,y)=>{x-=3;if(x<0)return false;if(x<PEN)return true;const Y=y-(LH-1)/2,R=LW-4,f=16;return bowl(x,Y,R-f,LH/2,f)&&!bowl(x,Y,R-f-PEN,LH/2-PEN*.8,f)};
+const inC=(x,y)=>{const X=x-25,Y=y-(LH-1)/2;return(X/25)**2+(Y/27)**2<=1&&(X/(25-PEN))**2+(Y/(27-PEN*.8))**2>1&&!(X>6&&Math.abs(Y)<8.5)};
+const INK=[inA,inB,inC,inD];
+const ink=(i,u,v)=>u>=0&&v>=0&&u<LW&&v<LH&&INK[i](u,v);
+function letter(i,h){const w=Math.round(h*LW/LH),x0=i&1?W-1-w:1,y0=i&2?H-1-h:1,px=LW/w,py=LH/h;
+for(let y=0;y<h;y++)for(let x=0;x<w;x++){let c=0;for(const a of[.25,.75])for(const b of[.25,.75])c+=ink(i,(x+a)*px-.5,(y+b)*py-.5)?1:0;if(c>=2)put(x0+x,y0+y,1)}}
+const dot=(x,y)=>put(x,y,1);
+const BX=x=>5+x*117,BY=y=>5+y*53;
+// La pallina e' sempre bianca, con un filo nero intorno: cosi' si vede anche sopra le lettere
+function ball(x,y,r){const R=r+2;for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){const q=i*i+j*j;if(q<=R*R)put(x+i,y+j,q<=(r>1?r*r+r*.6:2)?1:0)}}
+function mid(s,y,inv){tiny(s,Math.round(64-(s.length*4-1)/2),y,inv)}
+function draw(){buf.fill(0);const s=screen;
+for(let i=0;i<4;i++)letter(i,28);
+const on=performance.now()<shown;
+if(on&&!label){
+ if((par===0||par===2||par===3)&&val[0]<3)for(let k=0,n=par?60+14*val[3]:72;k<n;k++){let q=D.where(val[0],k/n,s.m);if(par)q=D.moon(q[0],q[1],k/n*val[3],val[2]/100);(par?dot:flip)(Math.round(BX(q[0])),Math.round(BY(q[1])))}
+ if(par>3){const t=D.TAB[val[par]][2];let q=0;for(let x=0;x<=48;x++){const y=Math.round(35-10*t[Math.round(x/48*512)]);if(x)line(39+x,q,40+x,y);q=y}}}
+ball(Math.round(BX(s.x)),Math.round(BY(s.y)),+$('sb').value);if(val[2])ball(Math.round(BX(s.mx)),Math.round(BY(s.my)),1);
+if(on){if(label){mid(label[0],2,false);mid(label[1],10,true)}else{mid(P[par],2,false);mid(text(par),10,true)}}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0)}
+function frame(t){const dt=Math.max(0,Math.min(.1,(t-last)/1000));last=t;
+if(seen){Object.assign(screen,seen);seen=null}else if(!playing)for(let i=0;i<8;i++)screen.move(dt/8);
+draw();requestAnimationFrame(frame)}
+let ac=null,node=null;
+const state=e=>({x:e.x,y:e.y,mx:e.mx,my:e.my,bx:e.bx,by:e.by,lx:e.lx,ly:e.ly,u:e.u,go:e.go,tn:e.tn,m:e.m,run:e.run,lt:e.lt});
+async function audio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();
+try{const src='const D=('+DSP+')(),state='+state+';registerProcessor("vettore",class extends AudioWorkletProcessor{constructor(){super();this.p=D.player(sampleRate);this.k=0;this.port.onmessage=e=>this.p.set(e.data)}process(i,o){const c=o[0];this.p.fill(c[0],c[1]);if(++this.k%6===0)this.port.postMessage(state(this.p.e));return true}})';
+await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+const w=new AudioWorkletNode(ac,'vettore',{numberOfInputs:0,outputChannelCount:[2]});w.port.onmessage=e=>{if(playing)seen=e.data};w.connect(ac.destination);node={send:m=>w.port.postMessage(m)}}
+catch(err){const w=ac.createScriptProcessor(1024,0,2),p=D.player(ac.sampleRate);w.onaudioprocess=e=>{p.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));if(playing)seen=state(p.e)};w.connect(ac.destination);node={send:m=>p.set(m),keep:w}}}
+return ac.resume()}
+function clock(){note=$('mode').value==='seq'?SEQ[count++%SEQ.length]:0;send($('tr').checked?1:0,0,1);timer=setTimeout(clock,60000/$('bpm').value)}
+const restart=()=>{clearTimeout(timer);count=0;clock()};
+$('mode').onchange=()=>{if(playing)restart()};
+$('play').onclick=async()=>{if(playing){playing=false;clearTimeout(timer);send();$('play').textContent='Suona';return}playing=true;$('play').textContent='Ferma';await audio();if(playing)restart()};
+const tell=()=>{$('what').textContent=(P[par]+' '+text(par)).toLowerCase().replace(/^./,c=>c.toUpperCase()).replace(/onda (.)/i,(m,c)=>'Onda '+c.toUpperCase()+':');$('ow').textContent=par>3?'ottava di '+'ABCD'[par-4]+' ('+(oc[par-4]>0?'+':'')+oc[par-4]+')':'ottava di tutte (C'+octave+')';};
+const touch=l=>{label=l||null;shown=performance.now()+2500;tell();send()};
+const turn=d=>{val[par]=Math.max(LO[par],Math.min(HI[par],val[par]+d*ST[par]));touch()};
+// Su una lettera i pulsanti cambiano la sua ottava, altrimenti quella di tutte
+const oct=d=>{if(par>3){const i=par-4;oc[i]=Math.max(-2,Math.min(2,oc[i]+d));touch(['OTTAVA '+'ABCD'[i],oc[i]>0?'+'+oc[i]:''+oc[i]])}else{octave=Math.max(0,Math.min(6,octave+d));touch(['OTTAVA','C'+octave])}};
+$('lm').onclick=()=>{par=(par+7)%8;touch()};$('lp').onclick=()=>{par=(par+1)%8;touch()};$('rm').onclick=()=>turn(-1);$('rp').onclick=()=>turn(1);
+$('lb').onclick=()=>send(1);$('od').onclick=()=>oct(-1);$('ou').onclick=()=>oct(1);
+for(const i of['vol','cv','vca'])$(i).oninput=()=>send();
+const bo=()=>$('bo').textContent='uno ogni '+(60/$('bpm').value).toFixed(1).replace('.',',')+' s';$('bpm').oninput=()=>{bo();if(playing)restart();else send()};bo();
+const cvs=$('oled');cvs.style.touchAction='none';const drag=e=>{const r=cvs.getBoundingClientRect();send(0,[((e.clientX-r.left)/r.width*128-5)/117,((e.clientY-r.top)/r.height*64-5)/53])};
+cvs.onpointerdown=e=>{cvs.setPointerCapture(e.pointerId);drag(e)};cvs.onpointermove=e=>{if(e.buttons)drag(e)};
+tell();send(1);requestAnimationFrame(frame);
+</script></body></html>

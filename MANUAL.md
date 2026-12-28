@@ -13,6 +13,7 @@ For installation and build instructions, see the [README](README.md).
 - [Calcio](#calcio): kick drum
 - [Operatori](#operatori): FM oscillator
 - [La Mosca](#la-mosca): a fly
+- [Vettore](#vettore): vector oscillator
 
 ## Things all the apps share
 
@@ -26,7 +27,7 @@ For installation and build instructions, see the [README](README.md).
 
 **Pitch.** Pitch inputs and outputs follow 1 V per octave.
 
-**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori and La Mosca the words appear when you touch a control and go away after 2.5 seconds.
+**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori, La Mosca and Vettore the words appear when you touch a control and go away after 2.5 seconds.
 
 ---
 
@@ -296,9 +297,9 @@ It starts from a circle, which is a pure sine.
 | TR4 | clock for the groove, in sixteenth notes |
 | CV1 | pitch, 1 V per octave |
 | CV2 | adds to the selected parameter |
-| A | kick and groove together |
+| A | kick only |
 | B | skin only, without beater and air |
-| C | groove only |
+| C | groove only: ghost hits and rumble |
 | D | envelope of the kick, 0 to 3 V |
 
 ### The kick
@@ -319,13 +320,16 @@ Each kick is step 1. **Colpo 2, 3 and 4** (hits 2, 3 and 4) are the levels of th
 
 **Scia** (trail) decides what those hits are. At 0 they are ghost notes, small hits around the ball. At 100 they are a low rumble that swells between the kicks. In the middle you have both.
 
-On output A the groove makes room for the kick, as with a sidechain.
+**Nota code** (note of the tails) tunes the whole groove against the kick, in semitones, from one octave below to one octave above. At 0 they play the same note. A new value is heard at the next ghost hit.
+
+The kick comes out of A and the groove comes out of C, so each one can have its own level and effects. To hear both, patch both.
 
 **No groove?** Check three things: the clock in TR4, at least one Colpo above 0, and the time between clocks, which must be between 20 ms and 2 seconds. If the clock stops, the rumble fades out.
 
 **Try this**
-- Kick in TR1 on every beat, sixteenths in TR4, all three Colpo at 100 and Scia at 100: rumble techno from one module.
-- A into the mixer and C into a reverb or distortion: only the groove gets dirty.
+- Kick in TR1 on every beat, sixteenths in TR4, all three Colpo at 100 and Scia at 100, A and C into the mixer: rumble techno from one module.
+- A straight into the mixer and C through a reverb or distortion: the kick stays dry, the tails get dirty.
+- C through a VCA with D inverted on its level: the rumble makes room for the kick.
 - D into the VCA of a bass, inverted, for a real sidechain.
 - A slow LFO into CV2 with Mazza selected: a drummer who never hits twice with the same strength.
 
@@ -428,3 +432,56 @@ The speed is slowed down, or you would not see it. How often it lands is our own
 - A into a quantizer, B into a filter and C into an envelope: the fly plays your synth.
 - A into the pan and D into the audio input of a panner: it flies around your head.
 - A slow clock into TR1 and Sonno at 100: it sleeps, jumps at every clock and goes back to sleep.
+
+---
+
+## Vettore
+
+*Vettore* means vector, as in vector synthesis. There are four letters in the corners, A, B, C and D, and each one is a wave. A ball travels between them and never stops, and a small moon orbits the ball. The moon is what you hear: near a letter you hear that wave, in the middle you hear all four.
+
+![Vettore](images/vettore.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | choose Percorso, Tempo, Luna, Giri, Onda A, Onda B, Onda C or Onda D |
+| Left encoder, press | launch the ball by hand |
+| Right encoder | change its value |
+| Up, down buttons, on an Onda | octave of that letter, from -2 to +2 |
+| Up, down buttons, on the others | octave of all four letters, C0 to C6 |
+
+| Jack | What it does |
+|---|---|
+| TR1 | launch: the ball starts its path again, or takes a new one |
+| TR2 | sync: all four waves restart |
+| CV1 | pitch, 1 V per octave |
+| CV2 | moves the ball to the right |
+| CV3 | moves the ball up |
+| CV4 | faster laps |
+| A | the sound, ±3 V |
+| B | the same sound arriving later, with the moon a quarter turn behind |
+| C, D | horizontal and vertical position of the moon, ±3 V |
+
+**Percorso** (path) is the road of the ball:
+- *Cerchio*: a circle.
+- *Otto*: a figure eight.
+- *Lettere*: along the edges, from letter to letter.
+- *Rimbalzo*: straight lines that bounce off the edges.
+- *A caso*: random curves, always towards a different letter.
+
+**Tempo** (time) is the length of one lap, from 30 ms to 21 seconds. With *Rimbalzo* and *A caso* it is the length of one stretch.
+
+**Luna** (moon) is how far the moon is from the ball. At 0 there is no moon, and you hear the ball itself.
+
+**Giri** (turns) is how many times the moon goes around in each lap, from 1 to 32. While you turn Luna or Giri on the first three paths, the screen shows the flower that the moon draws.
+
+**Onda A, B, C, D** (wave) is the wave of each letter. There are ten: sine, triangle (*triangolo*), saw (*sega*), square (*quadra*), three named after our other apps (*orbita*, *spigolo* and *nervo*), an organ (*organo*), a throat (*gola*) and glass (*vetro*).
+
+**Good to know.** Every launch sends the ball back to the start of its path. If the triggers in TR1 are closer together than one lap, Cerchio, Otto and Lettere never get to the end. Leave TR1 empty and the ball runs free. On very high notes a letter set to a high octave drops down, because the module works at 16.7 kHz.
+
+**Try this**
+- A left and B right: the sound opens up in stereo.
+- A slow lap on Cerchio, Luna at 100 and Giri at 12: a drone that is never still.
+- The shortest Tempo and Giri at 32: the movement becomes part of the timbre.
+- Letter A at -2 and letter D at +2: the melody jumps four octaves along the path.
+- The gate of your sequencer into TR1 and a VCA, with Tempo as long as the note: every note has the same moving attack.
+- C and D into a filter and a pan: the rest of the patch follows the moon.

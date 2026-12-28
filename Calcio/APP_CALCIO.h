@@ -5,10 +5,11 @@
 //   Coda  = da secca a lunga                    Mazza = da morbida a dura
 //   Colpo 2, 3, 4 = quanto sono forti i colpi fantasma tra un kick e l'altro
 //   Scia  = dai colpi fantasma a un rombo basso
+//   Nota code = la nota del groove rispetto al kick, da un'ottava sotto a un'ottava sopra
 //   TR1 = kick   TR2 = mano che ferma la pelle   TR3 = kick in un punto a caso
 //   TR4 = clock in sedicesimi, per il groove
 //   CV1 = intonazione (1 V/oct)   CV2 = si somma al parametro scelto (6 V = tutta la corsa)
-//   A = kick e groove   B = solo la pelle   C = solo il groove   D = inviluppo, da 0 a 3 V
+//   A = solo il kick   B = solo la pelle   C = solo il groove   D = inviluppo, da 0 a 3 V
 //   Encoder sinistro = quale parametro (premi: sposta il pallino con i due encoder)
 //   Encoder destro   = il suo valore   (premi: colpo)
 //   Le scritte si vedono solo quando tocchi un comando.
@@ -350,13 +351,15 @@ private:
 
 class Calcio : public HSApplication {
 public:
-  enum { TIPO, NOTA, CODA, MAZZA, COLPO2, COLPO3, COLPO4, SCIA, PARAMETERS };
+  enum { TIPO, NOTA, CODA, MAZZA, COLPO2, COLPO3, COLPO4, SCIA, NOTA_CODE, PARAMETERS };
+  static constexpr int STORED = 8;
   static constexpr int FULL = calcio::FULL;
 
   struct Saved {
-    uint8_t value[PARAMETERS];
+    // Nota code sta nei bit liberi: tre sopra la nota, due sopra 'up'. I salvataggi di prima restano validi
+    uint8_t value[STORED];
     uint8_t across; // posizione da 0 a 18, poi tre bit per il parametro scelto
-    uint8_t up;
+    uint8_t up;     // posizione da 0 a 18, due bit di Nota code, il quarto bit del parametro
   };
 
   void Start() {}
@@ -423,25 +426,25 @@ public:
     if (wait >= 0 && wait-- == 0) Tap();
     if (since_clock > gap * 5 / 2) aim = 0; // clock fermo: il rombo si spegne
 
-    const int pitch = 2 * 1536 + ((note * 3072 + 16384) >> 15) + ((cv + 128) >> 8);
-    const uint32_t increment = ComputePhaseIncrement(constrain(pitch, 0, PITCH_MAX));
+    const uint32_t increment = Increment(0);
+    const uint32_t low = tails ? Increment(tails) : increment;
     const int a = kick.Tick(increment, noise);
 
     rumble += int64_t(aim - rumble) * speed >> 32;
     const int z = calcio::Up(rumble_noise.Signed(), 5);
     int g = 0;
     if (rumble > 107374) {
-      rumble_phase += increment;
+      rumble_phase += low;
       r1 += int64_t(z - r1) * rumble_cut >> 24;
       r2 += int64_t(r1 - r2) * rumble_cut >> 24;
       const int s = (int64_t(calcio::Sine(rumble_phase)) * rumble_sub >> 28) + (int64_t(r2) * rumble_air >> 34);
       g = int64_t(calcio::Tanh(s)) * Rumble() * 22938 >> 30; // x 0,7
     }
-    g += ghost.Tick(increment, noise); // fuori da constrain, che ripeterebbe il conto
+    g += ghost.Tick(low, noise); // fuori da constrain, che ripeterebbe il conto
     g = constrain(g, -32767, 32767);
 
-    // Dove il kick e' forte, il groove si fa da parte
-    Out(0, ToCV(a + (g * (32767 - abs(a)) >> 15)));
+    // Kick e groove escono separati, cosi' ognuno ha il suo mixer e i suoi effetti
+    Out(0, ToCV(a));
     Out(1, ToCV(kick.skin));
     Out(2, ToCV(g));
     Out(3, ToCV(min(kick.loud, 32767)));
@@ -454,6 +457,7 @@ public:
     const int level = step ? v[COLPO2 + step - 1] : 0;
     const uint32_t trail = uint32_t(v[SCIA]) << 15; // un quarto di giro
     trail_gain = calcio::Sine(trail) >> 8;
+    if (level) tails = ((v[NOTA_CODE] * 3072 + 16384) >> 15) - 1536;
     aim = level << 15;
     speed = calcio::Loss(gap * 77); // 0,3 volte il passo
     SetRumble();
@@ -502,7 +506,7 @@ public:
     direction = direction > 0 ? 1 : -1;
     const int p = parameter;
     if (moving) Move(0, direction);
-    else value[p] = constrain(value[p] + direction * (p == NOTA ? 1 : 5), 0, Highest(p));
+    else value[p] = constrain(value[p] + direction * (Highest(p) == 24 ? 1 : 5), 0, Highest(p));
     Show();
   }
   void ToggleMoving() {
@@ -513,15 +517,20 @@ public:
 
   Saved Save() const {
     Saved s;
-    for (int i = 0; i < PARAMETERS; ++i) s.value[i] = value[i];
-    s.across = (ball_x + 9) | parameter << 5;
-    s.up = ball_y + 9;
+    const int shift = (value[NOTA_CODE] - 12) & 31;
+    for (int i = 0; i < STORED; ++i) s.value[i] = value[i];
+    s.value[NOTA] |= (shift & 7) << 5;
+    s.across = (ball_x + 9) | (parameter & 7) << 5;
+    s.up = (ball_y + 9) | (shift >> 3) << 5 | (parameter >> 3) << 7;
     return s;
   }
   void Restore(const Saved &s) {
-    for (int i = 0; i < PARAMETERS; ++i) value[i] = min(int(s.value[i]), Highest(i));
-    parameter = s.across >> 5;
-    const int x = (s.across & 31) - 9, y = s.up - 9;
+    for (int i = 0; i < STORED; ++i) value[i] = min(int(i == NOTA ? s.value[i] & 31 : s.value[i]), Highest(i));
+    const int shift = s.value[NOTA] >> 5 | (s.up >> 5 & 3) << 3; // da -16 a 15
+    value[NOTA_CODE] = max(0, 12 + (shift > 15 ? shift - 32 : shift));
+    value[NOTA_CODE] = min(value[NOTA_CODE], 24);
+    parameter = (s.across >> 5 | s.up >> 7 << 3) % PARAMETERS;
+    const int x = (s.across & 31) - 9, y = (s.up & 31) - 9;
     const bool inside = x * x + y * y <= EDGE_OF_SKIN;
     ball_x = inside ? x : 0;
     ball_y = inside ? y : 0;
@@ -537,7 +546,7 @@ private:
   static constexpr int EDGE_OF_SKIN = 86;         // raggio 9,3 al quadrato
   static constexpr int CENTER_X = 64, CENTER_Y = 31;
 
-  static int Highest(int p) { return p == NOTA ? 24 : 100; }
+  static int Highest(int p) { return p == NOTA || p == NOTA_CODE ? 24 : 100; }
   int Position(int p) const { return (value[p] * FULL + Highest(p) / 2) / Highest(p); }
   void Read(int *v) {
     for (int i = 0; i < PARAMETERS; ++i) v[i] = Position(i);
@@ -546,10 +555,14 @@ private:
   static int ToCV(int v) { return v * HSAPPLICATION_3V / 32767; }
   int Rumble() const { return int64_t(rumble) * trail_gain >> 30; } // Q15
 
-  // Il timbro del rombo segue tipo e nota del kick
+  uint32_t Increment(int shift) const {
+    const int pitch = 2 * 1536 + ((note * 3072 + 16384) >> 15) + ((cv + 128) >> 8) + shift;
+    return ComputePhaseIncrement(constrain(pitch, 0, PITCH_MAX));
+  }
+
+  // Il timbro del rombo segue tipo e nota
   void SetRumble() {
-    const int pitch = 2 * 1536 + ((note * 3072 + 16384) >> 15) + ((cv + 128) >> 8);
-    const uint32_t increment = ComputePhaseIncrement(constrain(pitch, 0, PITCH_MAX));
+    const uint32_t increment = Increment(tails);
     rumble_cut = min(uint32_t(calcio::Q(.3)), uint32_t(uint64_t(increment) * 905907 >> 24)); // 2 pi x 2,2
     rumble_sub = calcio::Mix(type, calcio::ONE, calcio::Q(.75), calcio::Q(.6));
     rumble_air = calcio::Voice::OverRoot(calcio::Mix(type, calcio::Q(1.1), calcio::Q(1.5), calcio::Q(2)), rumble_cut);
@@ -644,7 +657,7 @@ private:
   }
 
   void DrawText() const {
-    static constexpr const char *kName[PARAMETERS] = {"TIPO", "NOTA", "CODA", "MAZZA", "COLPO 2", "COLPO 3", "COLPO 4", "SCIA"};
+    static constexpr const char *kName[PARAMETERS] = {"TIPO", "NOTA", "CODA", "MAZZA", "COLPO 2", "COLPO 3", "COLPO 4", "SCIA", "NOTA CODE"};
     static constexpr char kNotes[] = "C C#D D#E F F#G G#A A#B ";
     char word[6];
     if (moving) {
@@ -664,6 +677,9 @@ private:
       if (kNotes[v % 12 * 2 + 1] == '#') *c++ = '#';
       *c++ = '1' + v / 12;
       *c = 0;
+    } else if (p == NOTA_CODE) {
+      if (v > 12) word[0] = '+';
+      Number(word + (v > 12), v - 12);
     } else {
       Number(word, v);
     }
@@ -682,11 +698,11 @@ private:
   }
   // Caratteri 3x5, piu' piccoli di quelli del modulo
   static void Print(const char *s, int y, bool inverted) {
-    static constexpr char kLetters[] = "SABCDEGILMNOPRTFXYZ#0123456789-";
+    static constexpr char kLetters[] = "SABCDEGILMNOPRTFXYZ#0123456789-+";
     static constexpr uint16_t kGlyph[] = {
         0x388e, 0x2bed, 0x6bae, 0x3923, 0x6b6e, 0x79a7, 0x396b, 0x7497, 0x4927, 0x5fed, 0x6b6d, 0x2b6a,
         0x6ba4, 0x6bad, 0x7492, 0x79a4, 0x5aad, 0x5a92, 0x72a7, 0x5f7d, 0x7b6f, 0x2c97, 0x62a7, 0x628e,
-        0x5bc9, 0x798e, 0x39aa, 0x7252, 0x7bef, 0x7bce, 0x1c0,
+        0x5bc9, 0x798e, 0x39aa, 0x7252, 0x7bef, 0x7bce, 0x1c0, 0x5d0,
     };
     const int w = strlen(s) * 4 + 1;
     graphics.clearRect(0, y - 1, w, 7);
@@ -700,7 +716,7 @@ private:
     if (inverted) gfxInvert(0, y - 1, w, 7);
   }
 
-  int value[PARAMETERS] = {0, 7, 45, 40, 35, 70, 50, 30};
+  int value[PARAMETERS] = {0, 7, 45, 40, 35, 70, 50, 30, 12};
   int parameter = 0;
   int ball_x = 0, ball_y = 0; // da -9 a 9
   bool moving = false;
@@ -708,7 +724,7 @@ private:
 
   calcio::Noise noise, rumble_noise;
   calcio::Voice kick{calcio::MODES}, ghost{calcio::MODES / 2}; // i colpi fantasma usano meta' dei modi
-  int cv = 0, note = 7 * FULL / 24, type = 0;
+  int cv = 0, note = 7 * FULL / 24, type = 0, tails = 0;
   int since_hit = LONG_AGO, since_clock = LONG_AGO, gap = 2083, wait = -1, step = 0;
   int rumble = 0, aim = 0, speed = 0, trail_gain = 0; // rumble e aim in Q30
   int rumble_cut = 0, rumble_sub = 0, rumble_air = 0, r1 = 0, r2 = 0;

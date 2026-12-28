@@ -1,6 +1,6 @@
 # ISCO
 
-Nine full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
+Ten full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
 Every app uses the whole display and all the jacks. What you see is what comes out.
 
 ISCO is the *innermost stable circular orbit*: the last circle you can ride around a black hole before you fall in.
@@ -8,7 +8,7 @@ The first app is a ball running around a circle, so the name fits.
 
 The on-screen words are in Italian: there is a small dictionary below.
 
-![The nine apps of ISCO](images/isco.png)
+![The ten apps of ISCO](images/isco.png)
 
 ## The apps
 
@@ -23,6 +23,7 @@ The on-screen words are in Italian: there is a small dictionary below.
 | **Calcio** | A physically modelled kick drum with a groove. Move the ball, change the sound. |
 | **Operatori** | An FM oscillator with two operators, the letters A and B. Bring them together and they mix. |
 | **La Mosca** | A fly living inside the screen. Its flight and its steps become CVs and triggers, and you can hear it buzz. |
+| **Vettore** | A vector oscillator. Four letters, four waves, and a ball with a moon that travels between them. |
 
 **[Read the manual](MANUAL.md)**: how every app works, all the controls, and patches to start with.
 
@@ -44,8 +45,8 @@ If you had the first ISCO, with Hemisphere, set up your apps again after updatin
 
 ## What has been tested
 
-- All nine apps are tested on a computer against a mock module (`./test.sh`).
-- This build runs on one real module, a µO_c with a Teensy 3.2. Operatori and La Mosca have been played on it.
+- All ten apps are tested on a computer against a mock module (`./test.sh`).
+- This build runs on one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca and Vettore have been played on it.
 - The separate CV inputs of Spigolo are newer: tested on the computer, **not yet on a module**.
 
 This is a hobby project, with no warranty. Use it at your own risk.
@@ -140,10 +141,10 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 | TR1 / TR2 / TR3 | kick / hand that mutes the skin / kick at a random point |
 | TR4 | sixteenth-note clock for the groove |
 | CV1 / CV2 | pitch (1 V/oct) / adds to the selected parameter |
-| A / B | kick and groove / skin only |
+| A / B | kick only / skin only |
 | C / D | groove only / envelope, 0 to 3 V |
 
-**Tipo** goes from electronic to acoustic to organic. **Colpo 2, 3, 4** are the ghost hits between kicks, and **Scia** turns them into a low rumble.
+**Tipo** goes from electronic to acoustic to organic. **Colpo 2, 3, 4** are the ghost hits between kicks, **Scia** turns them into a low rumble, and **Nota code** tunes them against the kick.
 
 ### Operatori
 ![Operatori](images/operatori.png)
@@ -176,6 +177,21 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 
 **Taglia** goes from a gnat to a big fat fly, **Nervi** is how often it turns, **Volo** is how fast it flies, **Sonno** is how long it stays down.
 
+### Vettore
+![Vettore](images/vettore.png)
+
+| | |
+|---|---|
+| Left encoder | parameter: Percorso, Tempo, Luna, Giri, Onda A, B, C, D (press: launch the ball) |
+| Right encoder | its value |
+| Up / down buttons | octave of the selected letter, or of all four on the other parameters |
+| TR1 / TR2 | launch the ball / sync |
+| CV1 / CV2 / CV3 / CV4 | pitch (1 V/oct) / ball to the right / ball up / faster |
+| A / B | the sound / the same sound, arriving later |
+| C, D | horizontal and vertical position of the moon |
+
+**Percorso** is the path of the ball and **Tempo** is how long a lap takes. **Luna** is the distance of the moon, which is what you hear, and **Giri** is how many times it turns in each lap. **Onda** is the wave of each letter.
+
 ## Small dictionary
 
 | Italian | English | | Italian | English |
@@ -191,10 +207,20 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 | Giro | turn | | Pallino | ball |
 | Piega | fold | | Vicino | close |
 | Rapporto | ratio | | Ritorno | feedback |
+| Nota code | note of the tails | | Colpi | hits |
 | Scambio | exchange | | Intreccio | tangle |
 | Mosca | fly | | Taglia | size |
 | Nervi | nerves | | Volo | flight |
 | Sonno | sleep | | C a scatti / in volo | C in triggers / while flying |
+| Percorso | path | | Tempo | time |
+| Luna | moon | | Giri | turns |
+| Onda | wave | | Ottava | octave |
+| Cerchio | circle | | Otto | figure eight |
+| Lettere | letters | | Rimbalzo | bounce |
+| A caso | random | | Triangolo | triangle |
+| Sega | saw | | Quadra | square |
+| Organo | organ | | Gola | throat |
+| Vetro | glass | | | |
 
 ## Build it yourself
 

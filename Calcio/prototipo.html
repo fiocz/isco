@@ -18,7 +18,7 @@ input[type=range]{flex:1;min-width:120px}
 <div class="row"><label for="bpm">Clock</label><input id="bpm" type="range" min="60" max="180" value="120"><span id="bo">120 bpm</span></div>
 <div class="row"><button id="t2">TR2: mano sulla pelle</button><button id="t3">TR3: colpo in un punto a caso</button><label><input type="checkbox" id="t4" checked> TR4: clock in sedicesimi</label></div>
 <div class="row"><label for="cv">In CV2, sul parametro scelto</label><select id="cv"><option value="0">niente</option><option value="1">LFO lento</option><option value="2">un valore a caso per ogni colpo</option></select></div>
-<div class="row"><label for="ear">Ascolta</label><select id="ear"><option value="0">A: kick intero</option><option value="1">B: solo la pelle</option><option value="2">C: solo il groove</option></select></div>
+<div class="row"><label for="ear">Ascolta</label><select id="ear"><option value="3">A e C insieme, nel mixer</option><option value="0">A: solo il kick</option><option value="1">B: solo la pelle</option><option value="2">C: solo il groove</option></select></div>
 <script>
 // Modello: otto modi di vibrare di una pelle rotonda, piu' il rumore del martello
 // v = Tipo, Nota, Coda, Mazza, da 0 a 1; x,y = punto del colpo, da -1 a 1
@@ -36,7 +36,7 @@ const DSP=function(){
     return o}
   function voice(rate,light){const K=light?4:N; // i colpi fantasma usano meta' delle vibrazioni
    
-    const s={v:[0,.35,.45,.4],x:0,y:0,cv:0,par:0,e:[0,0,0,0],amp:0,out:[0,0,0,0],hits:0,lev:1,hx:0,hy:0,lp:0};
+    const s={v:[0,.35,.45,.4],x:0,y:0,cv:0,par:0,e:[0,0,0,0],amp:0,out:[0,0,0,0],hits:0,lev:1,shift:1,hx:0,hy:0,lp:0};
     const ph=new Float64Array(N),en=new Float64Array(N),dk=new Float64Array(N),rt=new Float64Array(N);
     let f=50,bend=0,bdk=0,snap=0,sdk=0,hump=0,up=0,down=0,udk=0,ddk=0,p9=0,e9=0,d9=0,r9=1,air=0,adk=0,acut=0,a1=0,a2=0,ag=0,aat=1,aak=1,att=1,atk=1,nz=0,ndk=0,cut=0,n1=0,n2=0,ng=0,drive=1,rest=0,restc=0,last=0,lastc=0,mute=0,fresh=0;
     const T=ms=>Math.exp(-1000/(ms*rate));
@@ -48,7 +48,7 @@ const DSP=function(){
       s.hx=x;s.hy=y;x+=.08*org*rnd();y+=.08*org*rnd(); // organico: due colpi non sono mai uguali
       const a=strike(v,x,y),r=Math.min(1,Math.hypot(x,y)),tau=60*Math.pow(20,v[2])*mix(t,1,.6,.75);
       let sum=0;for(let i=0;i<K;i++)sum+=Math.abs(a[i]);const g=(1-.12*org*Math.random())/Math.pow(sum,.7)*s.lev;
-      f=freq(v[1])*(1+.015*org*rnd());
+      f=freq(v[1])*s.shift*(1+.015*org*rnd());
       for(let i=0;i<K;i++){const q=Z[i]/Z[0];rt[i]=mix(t,q,q,SOFT[i]);ph[i]=0;en[i]=a[i]*g;dk[i]=T(i?tau*mix(t,.8/q,1/(1+.7*(q-1)),1.1/(1+.35*(q-1))):tau)}
       // Intonazione: uno schiocco rapidissimo, poi la discesa; l'organico invece si gonfia e ricade
       bend=mixe(t,2.4,.3,.12);bdk=T(mix(t,38,32,50));snap=mixe(t,7,1.1,.05);sdk=T(mix(t,6,5,8));hump=mix(t,0,0,.75);up=down=1;udk=T(24);ddk=T(95);
@@ -76,7 +76,7 @@ const DSP=function(){
   // Il kick (TR1) piu' il groove (TR4, clock in sedicesimi): colpi 2, 3, 4 e Scia
   function engine(rate){
     const k=voice(rate),h=voice(rate,true),s=k,kick=k.hit,choke=k.choke,tick=k.tick;
-    Object.assign(s,{g:[0,0,0,0],taps:0,gx:0,gy:0,glev:0,rum:0,step:0,groove:0});
+    Object.assign(s,{g:[0,0,0,0,.5],taps:0,gx:0,gy:0,glev:0,rum:0,step:0,groove:0});
     let now=0,since=1e9,wait=-1,gap=.125*rate,lastClk=-1e9,env=0,aim=0,spd=.01,sc=0,sp=0,n1=0,n2=0;
     const EDGE=Math.round(.003*rate),FAST=1-Math.exp(-1/(.004*rate));
     s.hit=w=>{kick(w);since=0;s.step=0;aim=0;spd=FAST;wait=-1}; // il kick rimette in fila i colpi e zittisce il rombo
@@ -86,22 +86,22 @@ const DSP=function(){
     s.spot=n=>{const a=(n*2/3-1/6)*Math.PI,x=s.x+.5*Math.cos(a),y=s.y+.5*Math.sin(a),r=Math.max(1,Math.hypot(x,y)/.9);return[x/r,y/r]};
     const tap=()=>{s.step=(s.step+1)%4;const g=s.g.slice(),m=s.par-4;
       if(m>=0&&s.cv===1)g[m]+=.3*Math.sin(2*PI*s.lp);if(m>=0&&s.cv===2)g[m]+=(Math.random()-.5)*.7;
-      for(let i=0;i<4;i++)g[i]=Math.max(0,Math.min(1,g[i]));
-      sc=g[3];const l=s.step?g[s.step-1]:0;aim=l;spd=1-Math.exp(-1/(gap*.3));
+      for(let i=0;i<5;i++)g[i]=Math.max(0,Math.min(1,g[i]));
+      sc=g[3];const l=s.step?g[s.step-1]:0;if(l)h.shift=Math.pow(2,g[4]*2-1);aim=l;spd=1-Math.exp(-1/(gap*.3));
       const lv=l*Math.cos(sc*PI/2);if(lv<.02)return;
       const[x,y]=s.spot(s.step-1);h.v=s.v.slice();h.v[2]*=.6;h.x=x;h.y=y;h.lev=.75*lv;h.hit();s.gx=x;s.gy=y;s.glev=lv;s.taps++};
     s.tick=()=>{now++;since++;if(wait>=0&&wait--===0)tap();
       if(now-lastClk>gap*2.5)aim=0; // clock fermo: il rombo si spegne
       const o=tick(),a=o[0],t=s.v[0];env+=(aim-env)*spd;
-      let u=0;if(env>1e-4){const f=freq(s.v[1]);sp=(sp+f/rate)%1;const c=Math.min(.3,2*PI*f*2.2/rate);n1+=(Math.random()*2-1-n1)*c;n2+=(n1-n2)*c;
+      let u=0;if(env>1e-4){const f=freq(s.v[1])*h.shift;sp=(sp+f/rate)%1;const c=Math.min(.3,2*PI*f*2.2/rate);n1+=(Math.random()*2-1-n1)*c;n2+=(n1-n2)*c;
         u=Math.tanh(mix(t,1,.75,.6)*Math.sin(2*PI*sp)+n2*mix(t,1.1,1.5,2)/Math.sqrt(c))*env*Math.sin(sc*PI/2)*.7}
       s.rum=env*Math.sin(sc*PI/2);
       const g=Math.max(-1,Math.min(1,h.tick()[0]+u));s.groove=g;
-      o[0]=a+g*(1-Math.abs(a));o[2]=g;return o}; // dove il kick e' forte, il groove si fa da parte
+      o[0]=a;o[2]=g;return o}; // kick e groove escono separati
     return s}
   function player(sr){const e=engine(RATE);let left=0,o=0,vol=0;const p={e,vol:0,ear:0,
     set(m){if(m.v){e.v=m.v;e.x=m.x;e.y=m.y;e.cv=m.cv;e.par=m.par;e.g=m.g;p.vol=m.vol;p.ear=m.ear}if(m.clk)e.clock();if(m.hit)e.hit(m.hit===2);if(m.choke)e.choke()},
-    fill(L,R){const step=RATE/sr;for(let i=0;i<L.length;i++){let need=step,a=0;while(need>1e-9){if(left<=1e-9){o=e.tick()[p.ear];left=1}const d=Math.min(left,need);a+=d*o;left-=d;need-=d}
+    fill(L,R){const step=RATE/sr;for(let i=0;i<L.length;i++){let need=step,a=0;while(need>1e-9){if(left<=1e-9){const u=e.tick();o=p.ear===3?Math.tanh((u[0]+u[2])*.8):u[p.ear];left=1}const d=Math.min(left,need);a+=d*o;left-=d;need-=d}
       vol+=(p.vol-vol)*.002;L[i]=R[i]=a/step*vol}},
     state(){return[e.hits,e.hx,e.hy,e.amp,e.lp,e.taps,e.gx,e.gy,e.glev,e.rum]}};return p}
   return{engine,player,strike,freq,RATE}};
@@ -109,7 +109,7 @@ const D=DSP();
 </script>
 <script>
 const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
-const GL={' ':'00000',S:'34216',A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',R:'65655',T:'72222',F:'74644',X:'55255',Y:'55222',Z:'71247','#':'57575',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700'};
+const GL={' ':'00000',S:'34216',A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',R:'65655',T:'72222',F:'74644',X:'55255',Y:'55222',Z:'71247','#':'57575',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700','+':'02720'};
 const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
 function tiny(s,x,y,inv){const w=s.length*4-1;for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,inv?1:0);
 [...s].forEach((k,i)=>{for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+GL[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
@@ -120,13 +120,13 @@ function ring(cx,cy,r,inside,dash){const n=Math.max(8,Math.ceil(r*7));let lx=-1,
 if(x===lx&&y===ly)continue;lx=x;ly=y;if(dash&&(x+y)&1)continue;if(inside&&Math.hypot(x-CX,y-CY)>SKIN-1)continue;put(x,y,1)}}
 function disc(cx,cy,r,full){for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){const d=x*x+y*y;if(d<=r*r+r*.6)put(Math.round(cx)+x,Math.round(cy)+y,full||d>(r-1)*(r-1)+(r-1)*.6?1:0)}}
 
-const P=['TIPO','NOTA','CODA','MAZZA','COLPO 2','COLPO 3','COLPO 4','SCIA'],NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-const val=[0,7,45,40,35,70,50,30],HI=[100,24,100,100,100,100,100,100],ST=[5,1,5,5,5,5,5,5];let hx=0,hy=0; // martello: da -9 a 9 per lato
+const P=['TIPO','NOTA','CODA','MAZZA','COLPO 2','COLPO 3','COLPO 4','SCIA','NOTA CODE'],NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const val=[0,7,45,40,35,70,50,30,12],HI=[100,24,100,100,100,100,100,100,24],ST=[5,1,5,5,5,5,5,5,1];let hx=0,hy=0; // martello: da -9 a 9 per lato
 let par=0,hammer=false,shown=0,playing=false,timer=null,count=0;
 const norm=()=>val.map((x,i)=>x/HI[i]);
 const kind=()=>val[0]<25?'ELETTRO':val[0]<75?'BATTERIA':'ORGANICO';
 const trail=()=>val[7]<35?'COLPI':val[7]>65?'ROMBO':'MISTO';
-const text=i=>i===1?NAMES[val[1]%12]+(1+Math.floor(val[1]/12)):String(val[i]);
+const text=i=>i===1?NAMES[val[1]%12]+(1+Math.floor(val[1]/12)):i===8?(val[8]>12?'+':'')+(val[8]-12):String(val[i]);
 let st=[0,0,0,0,0,0,0,0,0,0],lastTap=0,tapped=-1e9,lastHit=0,when=-1e9,px=0,py=0;
 function draw(now){buf.fill(0);const t=(now-when)/1000,amp=st[3];
 ring(CX,CY,RIM);ring(CX,CY,SKIN);
@@ -158,7 +158,7 @@ $('play').onclick=async()=>{if(playing){playing=false;clearTimeout(timer);$('pla
 function touch(){shown=performance.now()+2500;$('lw').textContent=hammer?'pallino a destra e sinistra':'quale parametro';$('lb').textContent=hammer?'Premi: parametri':'Premi: pallino';
 $('what').textContent=hammer?'pallino su e giù':P[par][0]+P[par].slice(1).toLowerCase()+' '+text(par)+(par===0?' '+kind().toLowerCase():par===7?' '+trail().toLowerCase():'');send()}
 function move(dx,dy){const x=hx+dx,y=hy+dy;if(Math.hypot(x,y)<=9.3){hx=x;hy=y}touch()}
-const L=d=>{if(hammer)return move(d,0);par=(par+d+8)%8;touch()},R=d=>{if(hammer)return move(0,d);val[par]=Math.max(0,Math.min(HI[par],val[par]+d*ST[par]));touch()};
+const L=d=>{if(hammer)return move(d,0);par=(par+d+9)%9;touch()},R=d=>{if(hammer)return move(0,d);val[par]=Math.max(0,Math.min(HI[par],val[par]+d*ST[par]));touch()};
 $('lm').onclick=()=>L(-1);$('lp').onclick=()=>L(1);$('rm').onclick=()=>R(-1);$('rp').onclick=()=>R(1);
 $('lb').onclick=()=>{hammer=!hammer;touch()};$('rb').onclick=()=>hit(1);$('t3').onclick=()=>hit(2);$('t2').onclick=()=>send({choke:1});
 for(const i of['vol','cv','ear'])$(i).oninput=()=>send();
