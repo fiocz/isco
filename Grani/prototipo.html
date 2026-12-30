@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Grani</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button,select{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:16px}
+input[type=range]{flex:1;min-width:120px}
+label.c{display:flex;gap:8px;align-items:center;min-height:36px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="Grani: il suono in mezzo allo schermo e i granelli che si staccano"></canvas>
+<div class="row"><button id="play">Suona</button><select id="src" aria-label="Cosa entra in CV1"><option value="3">note lunghe</option><option value="0">corda pizzicata</option><option value="1">batteria</option><option value="2">un colpo ogni tanto</option></select>
+<label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="45"></div>
+<div class="row"><label for="bpm">Velocità</label><input id="bpm" type="range" min="50" max="180" value="100"><span id="bo"></span></div>
+<div class="two">
+<div>Encoder sinistro: <b id="wl"></b><div class="row"><button id="lm" aria-label="Punto indietro">←</button><button id="lp" aria-label="Punto avanti">→</button><button id="lb">Premi: congela</button></div></div>
+<div>Encoder destro: <b id="wr"></b><div class="row"><button id="rm" aria-label="Diminuisci">←</button><button id="rp" aria-label="Aumenta">→</button><button id="rb">Premi: cambia</button></div></div></div>
+<div class="row" style="margin-top:16px"><label class="c"><input type="checkbox" id="clk"> Clock in TR1: un grano a ogni colpo</label><label class="c"><input type="checkbox" id="dry"> Senti anche il suono originale</label><label class="c"><input type="checkbox" id="rev"> Aggiungi un riverbero dopo il modulo</label></div>
+<div class="row"><label for="out">Senti</label><select id="out"><option value="4">tutte e quattro le uscite</option><option value="0">solo A, normale</option><option value="1">solo B, ottava sopra</option><option value="2">solo C, ottava sotto</option><option value="3">solo D, al contrario</option></select>
+<label for="cv">LFO lento in</label><select id="cv"><option value="0">niente</option><option value="1">CV2, Punto</option><option value="2">CV3, Grana</option><option value="3">CV4, Nuvola</option></select></div>
+<p>Il suono entra da CV1 e resta in memoria per 1,4 secondi: è la forma in mezzo allo schermo. Il modulo ne stacca dei pezzettini, i grani, e li suona: da A normali, da B un'ottava sopra, da C un'ottava sotto, da D al contrario. Sullo schermo quelli acuti volano in su, quelli gravi in giù. Punto è dove li prende, Grana è quanto sono lunghi, Nuvola è quanti sono e quanto sparsi. Congela ferma la memoria: poi muovi Punto piano e cammini dentro il suono.</p>
+<script>
+const DSP=function(){
+  const RATE=16667,N=24576,FULL=24000,L8=Math.log(256);
+  const DEC=Float32Array.from({length:256},(_,i)=>{const c=(i<<24)>>24;return Math.sign(c)*(Math.exp(Math.abs(c)/127*L8)-1)/255});
+  const enc=x=>{const a=Math.min(1,Math.abs(x));return Math.sign(x)*Math.round(127*Math.log(1+255*a)/L8)};
+  const RATEO=[1,2,.5,-1],VOICES=3,WIN=Float32Array.from({length:257},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/256));
+  const clip=(x,a,b)=>x<a?a:x>b?b:x,secs=v=>.01*Math.pow(50,v);               // grani da 10 a 500 millesimi
+  function engine(){
+    const s={buf:new Int8Array(N),w:0,punto:.2,grana:.6,nuvola:.5,frz:0,clk:0,trig:0,out:[0,0,0,0],born:[],busy:0,
+      g:RATEO.map(()=>Array.from({length:VOICES},()=>({on:0,p:0,i:0,n:1,a:1})))};
+    let seed=99,t=0;const next=[0,0,0,0],shown=[0,0,0,0];
+    const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296};
+    const at=p=>{const i=Math.floor(p),f=p-i,a=DEC[s.buf[((i%N)+N)%N]&255],b=DEC[s.buf[(((i+1)%N)+N)%N]&255];return a+(b-a)*f};
+    s.len=()=>Math.round(secs(s.grana)*RATE);
+    // Un grano non deve mai toccare il punto dove si registra, ne' da fermo ne' in movimento
+    s.room=(j,n)=>{const q=RATEO[j];return[q>0?n*q+4:4,Math.min(FULL,N-64-n*Math.max(0,1-q))]};
+    s.launch=j=>{const v=s.g[j].find(v=>!v.on);if(!v)return 0;
+      const n=s.len(),[lo,hi]=s.room(j,n),spray=s.nuvola*s.nuvola*.5*FULL*(2*rnd()-1);
+      let d=Math.abs(s.punto*FULL+spray);if(d>FULL)d=2*FULL-d;d=clip(d,lo,hi);
+      v.on=1;v.i=0;v.n=n;v.p=s.w-d;v.a=1/Math.pow(Math.max(1,(1+2*s.nuvola)/2),.7);
+      if(t-shown[j]>RATE*.05){shown[j]=t;s.born.push([j,d/FULL,rnd()]);if(s.born.length>40)s.born.shift()}
+      return 1};
+    s.tick=x=>{t++;
+      if(!s.frz){s.buf[s.w%N]=enc(Math.tanh(Math.round(x*1200)/1200));s.w++}
+      if(s.clk){if(s.trig)for(let j=0;j<4;j++){s.launch(j);next[j]=0}}
+      else for(let j=0;j<4;j++)if(--next[j]<=0){const every=s.len()/(1+2*s.nuvola);
+        next[j]=s.launch(j)?every*(1+s.nuvola*1.2*(rnd()-.5))*(t<9?1+j/4:1):1}
+      s.trig=0;s.busy=0;
+      for(let j=0;j<4;j++){let y=0;for(const v of s.g[j])if(v.on){s.busy++;const z=v.i/v.n*256,k=z|0;
+        y+=at(v.p)*(WIN[k]+(WIN[k+1]-WIN[k])*(z-k))*v.a;v.p+=RATEO[j];if(++v.i>=v.n)v.on=0}
+        s.out[j]=clip(y,-1,1)}
+      return s.out};
+    return s}
+  // Quello che entra in CV1
+  function source(){let t=0,step=-1,e=0,p=0,f=220,z=0,kind=0,seed=7,b=0;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return seed/2147483648};
+    const pp=[0,0,0],LONG=[[146.83,220,349.23],[116.54,233.08,349.23],[130.81,196,311.13],[110,220,329.63]];let lt=0;
+    const SEQ=[0,-1,7,-1,-1,10,-1,12,-1,-1,3,-1,-1,-1,-1,-1],DR=[1,0,3,0,2,0,3,1,0,0,1,0,2,0,3,3];
+    return(id,beat)=>{const u=beat/4;t+=1/RATE;
+      if(t>=u){t-=u;step=(step+1)%(id===2?32:16);
+        if(id===0&&SEQ[step]>=0){f=146.83*2**(SEQ[step]/12);e=1;p=0;kind=0}
+        if(id===1&&DR[step]){kind=DR[step];e=1;p=0}
+        if(id===2&&step===0){kind=0;f=293.66;e=1;p=0}}
+      if(id===3){const c=LONG[Math.floor(lt/(4*beat))%4],q=(lt/(4*beat))%1;lt+=1/RATE;e=Math.min(1,q*6)*Math.min(1,(1-q)*9);let y=0;
+        for(let i=0;i<3;i++){pp[i]=(pp[i]+c[i]/RATE)%1;const a=2*Math.PI*pp[i];y+=Math.sin(a+(.5+1.1*q)*Math.sin((i===1?3:2)*a))}return .27*e*y}
+      if(id!==1&&kind)e=0;
+      if(kind===0){e*=1-1/(RATE*.16);p+=f/RATE;const m=e*e*3;return .75*e*Math.sin(2*Math.PI*p+m*Math.sin(4*Math.PI*p))}
+      if(kind===1){e*=1-1/(RATE*.11);p+=(48+190*e**6)/RATE;return .9*e*Math.sin(2*Math.PI*p)}
+      z=rnd();b+=(z-b)*.45;
+      if(kind===2){e*=1-1/(RATE*.06);p+=190/RATE;return e*(.5*b+.35*Math.sin(2*Math.PI*p))}
+      e*=1-1/(RATE*.018);return .35*e*(z-b)}}
+  function player(sr){const e=engine(),src=source(),m={on:0,vol:0,src:3,dry:0,rev:0,out:4,punto:.2,grana:.6,nuvola:.5,frz:0,clk:0,beat:.6,cv:0},r=RATE/sr;let left=0,vol=0,x=0,lt=0,a=0,b=0,ck=0;
+    const C=[1531,1777,1999,2251].map(n=>({b:new Float32Array(n),i:0,l:0}));
+    const P=[[.9,.5],[.2,1],[.7,.7],[1,.2]];
+    const tick=()=>{lt+=1/RATE;const l=m.cv?Math.sin(2*Math.PI*.12*lt):0;
+      e.punto=clip(m.punto+(m.cv===1?.4*l:0),0,1);e.grana=clip(m.grana+(m.cv===2?.4*l:0),0,1);e.nuvola=clip(m.nuvola+(m.cv===3?.5*l:0),0,1);e.frz=m.frz;e.clk=m.clk;
+      ck+=2/(m.beat*RATE);if(ck>=1){ck-=1;e.trig=1}                         // il clock batte gli ottavi
+      x=src(m.src,m.beat);const o=e.tick(x);a=b=m.dry?.45*x:0;
+      for(let i=0;i<4;i++)if(m.out===4){a+=.42*P[i][0]*o[i];b+=.42*P[i][1]*o[i]}else if(m.out===i){a+=.7*o[i];b+=.7*o[i]}
+      if(m.rev){const q=C.map(c=>c.b[c.i]),h=(q[0]+q[1]+q[2]+q[3])/2;                 // sta fuori dal modulo
+        C.forEach((c,i)=>{c.l+=(q[i]-h-c.l)*.45;c.b[c.i]=(i&1?b:a)*.35+c.l*.9;c.i=(c.i+1)%c.b.length});a=.75*a+q[0]+.6*q[2];b=.75*b+q[1]+.6*q[3]}};
+    return{e,m,tick,set:q=>Object.assign(m,q),fill(L,R){for(let i=0;i<L.length;i++){let need=r,A=0,B=0;
+      while(need>1e-9){if(left<=1e-9){tick();left=1}const d=Math.min(left,need);A+=d*a;B+=d*b;left-=d;need-=d}
+      vol+=((m.on?m.vol:0)-vol)*.002;L[i]=Math.tanh(A/r)*vol;R[i]=Math.tanh(B/r)*vol}}}}
+  // Per lo schermo: colonna 0 = adesso, colonna 127 = 1,4 secondi fa. Le colonne restano attaccate al suono, cosi' non tremolano
+  function view(e){const c=new Uint8Array(128),q=FULL/128,z=Math.floor(e.w/q);for(let x=0;x<128;x++){let p=0;for(let j=0;j<q;j+=7){const y=Math.abs(e.buf[((Math.floor((z-1-x)*q+j)%N)+N)%N]);if(y>p)p=y}c[x]=p}
+    const born=e.born;e.born=[];return{c,z,born}}
+  return{engine,source,player,view,secs,DEC,RATE,N,FULL,RATEO}};
+const D=DSP();
+</script>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
+const GL={A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',R:'65655',S:'34216',T:'72222',U:'55557',V:'55552',Z:'71247',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700','+':'02720','.':'00002','/':'11244'};
+const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+function tiny(s,y,inv){const w=s.length*4-1,x=Math.round(64-w/2);for(let j=-2;j<7;j++)for(let i=-2;i<=w+1;i++)put(x+i,y+j,0);
+if(inv)for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,1);
+[...s].forEach((k,i)=>{if(k!==' ')for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+GL[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+let punto=20,grana=60,nuvola=50,right=0,frz=0,playing=false,shown=0,label=null,node=null,ac=null,last=performance.now(),due=0,cols=null,dots=[];
+const local=D.player(D.RATE);
+const ms=()=>{const s=D.secs(grana/100)*1000;return Math.round(s)+' MS'};
+const rt=()=>right?['NUVOLA',''+nuvola]:['GRANA',ms()];
+const nice=l=>(l[0]+' '+l[1]).toLowerCase().replace(/^./,c=>c.toUpperCase());
+function send(){const m={on:playing?1:0,vol:Math.pow($('vol').value/100,2)*1.4,src:+$('src').value,dry:$('dry').checked?1:0,rev:$('rev').checked?1:0,out:+$('out').value,punto:punto/100,grana:grana/100,nuvola:nuvola/100,frz,clk:$('clk').checked?1:0,beat:60/$('bpm').value,cv:+$('cv').value};
+local.set(m);if(node)node.send(m);
+$('wl').textContent=nice(['PUNTO',''+punto]);$('wr').textContent=nice(rt());$('lb').textContent=frz?'Premi: sciogli':'Premi: congela';$('bo').textContent=$('bpm').value+' BPM'}
+// Ogni granello parte dal suono e vola via in 0,7 secondi: B in su, C in giu', A in su a destra, D in giu' a sinistra
+const FLY=[[22,-14],[4,-31],[-4,31],[-22,14]];
+function take(v){cols=v;const t=performance.now();for(const[j,x,k]of v.born)dots.push({j,x:x*127,k,t});if(dots.length>40)dots.splice(0,dots.length-40)}
+function draw(){buf.fill(0);const now=performance.now();if(cols)for(let x=0;x<W;x++)if((x-cols.z)&1){const h=Math.round(D.DEC[cols.c[x]]*13);for(let y=-h;y<=h;y++)put(x,32+y,1)}
+if(now<shown&&label&&label[0]==='PUNTO')for(let y=18;y<H-2;y+=3)put(Math.round(punto*1.27),y,1);
+dots=dots.filter(d=>now-d.t<700);
+for(const d of dots){const u=(now-d.t)/700,e=1-(1-u)*(1-u),[vx,vy]=FLY[d.j],x=Math.round(d.x+vx*e*(.4+d.k)),y=Math.round(32+vy*e*(.65+.35*d.k)),n=u<.65?2:1;
+for(let j=-1;j<=n;j++)for(let i=-1;i<=n;i++)put(x+i,y+j,0);for(let j=0;j<n;j++)for(let i=0;i<n;i++)put(x+i,y+j,1)}
+if(now<shown&&label){tiny(label[0],2,false);tiny(label[1],10,true)}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0)}
+function frame(t){const dt=Math.max(0,Math.min(.05,(t-last)/1000));last=t;
+if(!playing){due+=dt*D.RATE;while(due>=1){local.tick();due--}take(D.view(local.e))}draw();requestAnimationFrame(frame)}
+async function audio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();
+try{const code='const D=('+DSP+')();registerProcessor("grani",class extends AudioWorkletProcessor{constructor(){super();this.p=D.player(sampleRate);this.k=0;this.port.onmessage=e=>this.p.set(e.data)}process(i,o){const c=o[0];this.p.fill(c[0],c[1]);if(++this.k%7===0)this.port.postMessage(D.view(this.p.e));return true}})';
+await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+const w=new AudioWorkletNode(ac,'grani',{numberOfInputs:0,outputChannelCount:[2]});w.port.onmessage=e=>{if(playing)take(e.data)};w.connect(ac.destination);node={send:m=>w.port.postMessage(m)}}
+catch(err){const w=ac.createScriptProcessor(1024,0,2),p=D.player(ac.sampleRate);w.onaudioprocess=e=>{p.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));if(playing)take(D.view(p.e))};w.connect(ac.destination);node={send:m=>p.set(m),keep:w}}}
+return ac.resume()}
+$('play').onclick=async()=>{playing=!playing;$('play').textContent=playing?'Ferma':'Suona';if(playing)await audio();send()};
+const touch=l=>{label=l;shown=performance.now()+2500;send()},lim=(x,a,b)=>Math.max(a,Math.min(b,x));
+const left=d=>{punto=lim(punto+d*2,0,100);touch(['PUNTO',''+punto])};
+const turn=d=>{if(right)nuvola=lim(nuvola+d*5,0,100);else grana=lim(grana+d*4,0,100);touch(rt())};
+$('lm').onclick=()=>left(-1);$('lp').onclick=()=>left(1);$('rm').onclick=()=>turn(-1);$('rp').onclick=()=>turn(1);
+$('lb').onclick=()=>{frz^=1;touch(frz?['CONGELA','SI']:['CONGELA','NO'])};$('rb').onclick=()=>{right^=1;touch(rt())};
+for(const i of['vol','bpm','src','dry','rev','out','clk','cv'])$(i).oninput=send;
+send();requestAnimationFrame(frame);
+</script></body></html>

@@ -1,6 +1,6 @@
 # ISCO
 
-Ten full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
+Eleven full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
 Every app uses the whole display and all the jacks. What you see is what comes out.
 
 ISCO is the *innermost stable circular orbit*: the last circle you can ride around a black hole before you fall in.
@@ -8,7 +8,7 @@ The first app is a ball running around a circle, so the name fits.
 
 The on-screen words are in Italian: there is a small dictionary below.
 
-![The ten apps of ISCO](images/isco.png)
+![The eleven apps of ISCO](images/isco.png)
 
 ## The apps
 
@@ -24,6 +24,7 @@ The on-screen words are in Italian: there is a small dictionary below.
 | **Operatori** | An FM oscillator with two operators, the letters A and B. Bring them together and they mix. |
 | **La Mosca** | A fly living inside the screen. Its flight and its steps become CVs and triggers, and you can hear it buzz. |
 | **Vettore** | A vector oscillator. Four letters, four waves, and a ball with a moon that travels between them. |
+| **Grani** | A granular delay. Sound goes in, and comes out in grains: normal, an octave up, an octave down and backwards. |
 
 **[Read the manual](MANUAL.md)**: how every app works, all the controls, and patches to start with.
 
@@ -45,8 +46,9 @@ If you had the first ISCO, with Hemisphere, set up your apps again after updatin
 
 ## What has been tested
 
-- All ten apps are tested on a computer against a mock module (`./test.sh`).
-- This build runs on one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca and Vettore have been played on it.
+- All eleven apps are tested on a computer against a mock module (`./test.sh`).
+- We use one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca and Vettore have been played on it, and Grani has just been loaded.
+- **Grani is brand new.** It takes audio into a jack made for control voltages, with a faster reading of the inputs that we wrote for it. Start with the volume low, and tell us how it sounds on your module.
 - The separate CV inputs of Spigolo are newer: tested on the computer, **not yet on a module**.
 
 This is a hobby project, with no warranty. Use it at your own risk.
@@ -192,6 +194,21 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 
 **Percorso** is the path of the ball and **Tempo** is how long a lap takes. **Luna** is the distance of the moon, which is what you hear, and **Giri** is how many times it turns in each lap. **Onda** is the wave of each letter.
 
+### Grani
+![Grani](images/grani.png)
+
+| | |
+|---|---|
+| Left encoder | Punto (press: freeze the sound) |
+| Right encoder | Grana (press: switch to Nuvola and back) |
+| TR1 / TR2 | one grain per output at every trigger / freeze while the gate is high |
+| CV1 | **the sound goes in here** |
+| CV2 / CV3 / CV4 | Punto / Grana / Nuvola |
+| A / B | grains as they are / one octave up |
+| C / D | one octave below / backwards |
+
+**Punto** is how far back the grains are taken, up to about a second and a half. **Grana** is how long they are, from 10 to 500 ms. **Nuvola** is how many they are and how far they scatter.
+
 ## Small dictionary
 
 | Italian | English | | Italian | English |
@@ -220,7 +237,9 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 | A caso | random | | Triangolo | triangle |
 | Sega | saw | | Quadra | square |
 | Organo | organ | | Gola | throat |
-| Vetro | glass | | | |
+| Vetro | glass | | Grani | grains |
+| Grana | grain size | | Nuvola | cloud |
+| Congela | freeze | | Sì / No | yes / no |
 
 ## Build it yourself
 

@@ -26,7 +26,9 @@ inline void gfxPrint(const char*s){for(;*s;s++,px_+=6){const char*g=font[*s];if(
 inline void gfxPrint(int n){gfxPrint(std::to_string(n).c_str());}
 inline void gfxPrint(int x,int y,const char*s){px_=x;py_=y;gfxPrint(s);}
 inline void gfxPrint(int x,int y,int n){px_=x;py_=y;gfxPrint(n);}
-struct HSApplication{int in[4]={},out[4]={},trg[4]={};bool ck[4]={};
+namespace OC{struct ADC{static int&Fake(){static int v=0;return v;}static int&Calls(){static int n=0;return n;}static void KeepFast(){Calls()++;}static int fast_value(int){return Fake();}};}
+using ADC_CHANNEL=int;
+struct HSApplication{int in[4]={},out[4]={},trg[4]={};bool ck[4]={},gt[4]={};bool Gate(int c){return gt[c];}
 virtual void Start()=0;virtual void Controller()=0;virtual void View()=0;virtual void Resume()=0;
 void BaseController(){Controller();}void BaseStart(){Start();}void BaseView(){View();}
 int In(int c){return in[c];}bool Clock(int c){return ck[c];}void Out(int c,int v){out[c]=v;}void ClockOut(int c,int=100){trg[c]++;}

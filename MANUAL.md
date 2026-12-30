@@ -14,6 +14,7 @@ For installation and build instructions, see the [README](README.md).
 - [Operatori](#operatori): FM oscillator
 - [La Mosca](#la-mosca): a fly
 - [Vettore](#vettore): vector oscillator
+- [Grani](#grani): granular delay
 
 ## Things all the apps share
 
@@ -27,7 +28,7 @@ For installation and build instructions, see the [README](README.md).
 
 **Pitch.** Pitch inputs and outputs follow 1 V per octave.
 
-**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori, La Mosca and Vettore the words appear when you touch a control and go away after 2.5 seconds.
+**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori, La Mosca, Vettore and Grani the words appear when you touch a control and go away after 2.5 seconds.
 
 ---
 
@@ -485,3 +486,52 @@ The speed is slowed down, or you would not see it. How often it lands is our own
 - Letter A at -2 and letter D at +2: the melody jumps four octaves along the path.
 - The gate of your sequencer into TR1 and a VCA, with Tempo as long as the note: every note has the same moving attack.
 - C and D into a filter and a pan: the rest of the patch follows the moon.
+
+---
+
+## Grani
+
+*Grani* means grains. The sound that enters CV1 stays in memory for about a second and a half: it is the shape in the middle of the screen. The app cuts small pieces out of it, the grains, and plays them from the four outputs, each in its own way. Every dot that flies away from the sound is a grain.
+
+![Grani](images/grani.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | Punto, 0 to 100 |
+| Left encoder, press | freeze: the memory stops recording, the grains go on |
+| Right encoder | Grana, 10 to 500 ms |
+| Right encoder, press | the right encoder switches to Nuvola, 0 to 100, and back |
+
+| Jack | What it does |
+|---|---|
+| CV1 | the sound goes in here |
+| CV2 | adds to Punto |
+| CV3 | adds to Grana |
+| CV4 | adds to Nuvola |
+| TR1 | with a cable, one grain per output at every trigger; without, the grains start by themselves |
+| TR2 | freezes while the gate is high; if you froze it by hand, the gate lets it go |
+| A | the grains as they are |
+| B | one octave up |
+| C | one octave below |
+| D | backwards |
+
+**Punto** (point) is where the grains are taken: 0 is now, on the left of the screen, 100 is about a second and a half ago, on the right. While you turn it, a dotted line shows the place.
+
+**Grana** (grain size) is how long each grain is. Short ones make dust and new timbres, long ones keep the melody.
+
+**Nuvola** (cloud) is how many grains there are, up to three at a time on each output, and how far they scatter around Punto. At 0 they follow each other in order, at 100 they come from everywhere.
+
+**The dots.** B flies up, C falls down, A goes up to the right, D goes down to the left.
+
+**Good to know.**
+- The outputs carry only the grains: mix the dry sound yourself.
+- The memory has 8 bits per sample at 16.7 kHz, so it is darker and dustier than a modern delay. We like it.
+- CV1 is a control input doing an audio job. The full range is ±3 V: louder peaks are rounded off. A hot oscillator may need an attenuator.
+- The memory is empty when you switch the module on.
+
+**Try this**
+- One long note in, freeze, then turn Punto slowly: you walk inside the note.
+- A left, B right, C in the middle, and a reverb after them: one note becomes an orchestra.
+- Drums in, Nuvola at 0 and a clock into TR1: the beat comes back in slices, and D plays them backwards.
+- A slow LFO into CV2 with the sound frozen: the module plays by itself.
+- Grana at the shortest, Nuvola at 100: a cloud of dust.

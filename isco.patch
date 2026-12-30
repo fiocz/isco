@@ -1,8 +1,8 @@
 diff --git a/software/platformio.ini b/software/platformio.ini
-index 5d46045..8389927 100644
+index 5d46045..ae00c00 100644
 --- a/software/platformio.ini
 +++ b/software/platformio.ini
-@@ -209,3 +209,28 @@ build_flags =
+@@ -209,3 +209,29 @@ build_flags =
  [env:oc_dev]
  extends = env:T3
  build_flags = ${env.build_flags} -DOC_DEV -DPRINT_DEBUG
@@ -29,13 +29,107 @@ index 5d46045..8389927 100644
 +    -DENABLE_APP_OPERATORI
 +    -DENABLE_APP_MOSCA
 +    -DENABLE_APP_VETTORE
++    -DENABLE_APP_GRANI
 +    -DNO_HEMISPHERE
 +    -DOC_VERSION_EXTRA="\"_isco\""
+diff --git a/software/src/OC_ADC.cpp b/software/src/OC_ADC.cpp
+index 1052456..323e5be 100644
+--- a/software/src/OC_ADC.cpp
++++ b/software/src/OC_ADC.cpp
+@@ -11,6 +11,9 @@ namespace OC {
+ /*static*/ ADC::CalibrationData *ADC::calibration_data_;
+ /*static*/ uint32_t ADC::raw_[ADC_CHANNEL_COUNT];
+ /*static*/ uint32_t ADC::smoothed_[ADC_CHANNEL_COUNT];
++/*static*/ uint32_t ADC::last_[ADC_CHANNEL_COUNT];
++/*static*/ int ADC::fast_ticks_ = 0;
++/*static*/ uint32_t ADC::scan_size_ = DMA_BUF_SIZE;
+ #ifdef OC_ADC_ENABLE_DMA_INTERRUPT
+ /*static*/ volatile bool ADC::ready_;
+ #endif
+@@ -100,6 +103,7 @@ void ADC::Init_DMA() {
+ 
+ 
+ /*static*/void FASTRUN ADC::Scan_DMA() {
++  if (fast_ticks_ > 0) --fast_ticks_;
+ 
+ #ifdef OC_ADC_ENABLE_DMA_INTERRUPT
+   if (ADC::ready_)  {
+@@ -115,7 +119,14 @@ void ADC::Init_DMA() {
+      *  collect  results from adcbuffer_0; as things are, there's DMA_BUF_SIZE = 16 samples in the buffer. 
+     */
+     uint32_t value;
+-   
++
++    if (scan_size_ == DMA_NUM_CH) {
++      // ISCO: one reading per input
++      update<ADC_CHANNEL_1>(adcbuffer_0[0]);
++      update<ADC_CHANNEL_2>(adcbuffer_0[1]);
++      update<ADC_CHANNEL_3>(adcbuffer_0[2]);
++      update<ADC_CHANNEL_4>(adcbuffer_0[3]);
++    } else {
+     value = (adcbuffer_0[0] + adcbuffer_0[4] + adcbuffer_0[8] + adcbuffer_0[12]) >> 2; // / 4 = DMA_BUF_SIZE / DMA_NUM_CH
+     update<ADC_CHANNEL_1>(value); 
+ 
+@@ -127,6 +138,16 @@ void ADC::Init_DMA() {
+ 
+     value = (adcbuffer_0[3] + adcbuffer_0[7] + adcbuffer_0[11] + adcbuffer_0[15]) >> 2;
+     update<ADC_CHANNEL_4>(value); 
++    }
++
++    const uint32_t size = fast_ticks_ > 0 ? DMA_NUM_CH : DMA_BUF_SIZE;
++    if (size != scan_size_) {
++      // The channel is idle here. The low 9 bits are the count, the others link to dma1
++      scan_size_ = size;
++      dma0->TCD->DLASTSGA = -int32_t(2 * size);
++      dma0->TCD->BITER = (dma0->TCD->BITER & ~0x1ff) | size;
++      dma0->TCD->CITER = dma0->TCD->BITER;
++    }
+ 
+     /* restart */
+     dma0->enable();
+diff --git a/software/src/OC_ADC.h b/software/src/OC_ADC.h
+index 106c9d5..10c1e7b 100644
+--- a/software/src/OC_ADC.h
++++ b/software/src/OC_ADC.h
+@@ -50,6 +50,15 @@ public:
+   static void DMA_ISR();
+   static void Scan_DMA();
+ 
++  // ISCO: audio at the CV inputs. While an app calls KeepFast() on every tick, all four
++  // inputs are read on every tick (16.7 kHz) instead of every third one, always at the
++  // same distance from each other. When the calls stop, everything goes back as before.
++  static void KeepFast() { fast_ticks_ = 8; }
++  // Last single reading, 16 bits, straight from the input: zero volts = 0, up = up
++  static int32_t fast_value(ADC_CHANNEL channel) {
++    return (int32_t(calibration_data_->offset[channel]) << 4) - int32_t(last_[channel]);
++  }
++
+   template <ADC_CHANNEL &channel>
+   static int32_t value() {
+     return calibration_data_->offset[channel] - (smoothed_[channel] >> kAdcValueShift);
+@@ -82,6 +91,7 @@ private:
+ 
+   template <ADC_CHANNEL &channel>
+   static void update(uint32_t value) {
++    last_[channel] = value;
+     value = (value  >> (kAdcScanResolution - kAdcResolution)) << kAdcSmoothBits;
+     raw_[channel] = value;
+     // division should be shift if kAdcSmoothing is power-of-two
+@@ -98,6 +108,9 @@ private:
+ 
+   static uint32_t raw_[ADC_CHANNEL_COUNT];
+   static uint32_t smoothed_[ADC_CHANNEL_COUNT];
++  static uint32_t last_[ADC_CHANNEL_COUNT];
++  static int fast_ticks_;
++  static uint32_t scan_size_;
+ 
+   /*  
+    *   below: channel ids for the ADCx_SCA register: we have 4 inputs
 diff --git a/software/src/OC_apps.cpp b/software/src/OC_apps.cpp
-index 446c739..5171006 100644
+index 446c739..9ed96b8 100644
 --- a/software/src/OC_apps.cpp
 +++ b/software/src/OC_apps.cpp
-@@ -73,6 +73,18 @@ namespace menu = OC::menu;
+@@ -73,6 +73,19 @@ namespace menu = OC::menu;
  #include "APP_Backup.h"
  #include "APP_SETTINGS.h"
  
@@ -50,11 +144,12 @@ index 446c739..5171006 100644
 +#include "APP_OPERATORI.h"
 +#include "APP_MOSCA.h"
 +#include "APP_VETTORE.h"
++#include "APP_GRANI.h"
 +
  #define DECLARE_APP(a, b, name, prefix) \
  { TWOCC<a,b>::value, name, \
    prefix ## _init, prefix ## _storageSize, prefix ## _save, prefix ## _restore, \
-@@ -94,6 +106,38 @@ static constexpr OC::App available_apps[] = {
+@@ -94,6 +107,41 @@ static constexpr OC::App available_apps[] = {
    DECLARE_APP('H','S', "Hemispheres", HEMISPHERE),
  #endif
  
@@ -88,6 +183,9 @@ index 446c739..5171006 100644
 +  #endif
 +  #ifdef ENABLE_APP_VETTORE
 +  DECLARE_APP('V','T', "Vettore", VETTORE),
++  #endif
++  #ifdef ENABLE_APP_GRANI
++  DECLARE_APP('G','R', "Grani", GRANI),
 +  #endif
 +
    #ifdef ENABLE_APP_CALIBR8OR
