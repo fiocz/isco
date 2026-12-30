@@ -47,8 +47,8 @@ If you had the first ISCO, with Hemisphere, set up your apps again after updatin
 ## What has been tested
 
 - All eleven apps are tested on a computer against a mock module (`./test.sh`).
-- We use one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca and Vettore have been played on it, and Grani has just been loaded.
-- **Grani is brand new.** It takes audio into a jack made for control voltages, with a faster reading of the inputs that we wrote for it. Start with the volume low, and tell us how it sounds on your module.
+- We use one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca, Vettore and Grani have been played on it.
+- Grani takes audio into a jack made for control voltages, with a faster reading of the inputs that we wrote for it. On our module it sounds clean. Tell us how it sounds on yours.
 - The separate CV inputs of Spigolo are newer: tested on the computer, **not yet on a module**.
 
 This is a hobby project, with no warranty. Use it at your own risk.
