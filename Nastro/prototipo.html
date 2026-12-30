@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nastro</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button,select{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:16px}
+input[type=range]{flex:1;min-width:120px}
+label.c{display:flex;gap:8px;align-items:center;min-height:36px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="Nastro: due bobine che girano"></canvas>
+<div class="row"><button id="play">Suona</button><select id="src" aria-label="Cosa entra in CV1"><option value="0">corda pizzicata</option><option value="3">note lunghe</option><option value="1">batteria</option><option value="2">un colpo ogni tanto</option></select>
+<label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="45"></div>
+<div class="two">
+<div>Encoder sinistro: <b id="wl"></b><div class="row"><button id="lm" aria-label="Più lento, poi al contrario">←</button><button id="lp" aria-label="Più veloce">→</button><button id="lb">Premi: registra</button></div></div>
+<div>Encoder destro: <b id="wr"></b><div class="row"><button id="rm" aria-label="Diminuisci">←</button><button id="rp" aria-label="Aumenta">→</button><button id="rb">Premi: cambia</button></div></div>
+<div>I due pulsanti<div class="row"><button id="up">Su: ferma</button><button id="dn">Giù: al contrario</button></div></div></div>
+<div class="row" style="margin-top:16px"><label class="c"><input type="checkbox" id="clk"> Clock in TR1: nel Loop torna all'inizio, nel Delay dà il tempo</label><label class="c"><input type="checkbox" id="rev"> Aggiungi un riverbero dopo il modulo</label></div>
+<div class="row"><label for="cv">LFO lento in</label><select id="cv"><option value="0">niente</option><option value="1">CV2, Velocità</option><option value="2">CV3, Inizio o Ripeti</option><option value="3">CV4, Lungo o Tempo</option></select></div>
+<p>Premi Registra: il nastro si cancella e incide quello che entra da CV1. Premi ancora, o aspetta la fine del nastro, e parte in loop. Con l'encoder sinistro cambi la velocità: piano fino a un sedicesimo, forte fino a quattro volte, e sotto lo zero va al contrario. Se fermi il nastro, il suono rallenta come un registratore vero. Lungo è quanto nastro gira in loop, Inizio è da dove comincia, Durata è quanto registri la prossima volta: 1,4 secondi nitidi, 3 più scuri, 6 molto scuri. Testine sceglie cosa esce: A+B manda la prima testina a sinistra e la seconda, mezzo giro più in là, a destra; A o B mandano quella sola da tutte e due le parti. Wet/Dry mette insieme il nastro e il suono dal vivo: a 100 senti solo il nastro, a 50 tutti e due pieni, a 0 solo il suono dal vivo. Quando il nastro è fermo o vuoto il suono dal vivo passa sempre.</p>
+<p>Modo passa da Loop a Delay. Nel Delay il nastro incide sempre e le testine lo rileggono in ritardo. Tempo è la distanza tra le ripetizioni, Ripeti è quante ne senti: verso il massimo l'eco non finisce più e si gonfia, come in un eco a nastro vero. Con Testine A+B rimbalza tra destra e sinistra. L'encoder sinistro cambia la velocità delle ripetizioni: a 2 ogni eco sale di un'ottava, sotto lo zero torna al contrario. Premi l'encoder sinistro per congelare l'eco, premi ancora per scioglierlo. Cambiando Modo il nastro si svuota.</p>
+<script>
+const DSP=function(){
+  const RATE=16667,N=24576,L8=Math.log(256),FLOW=57;                        // FLOW: pixel di nastro al secondo
+  const DEC=Float32Array.from({length:256},(_,i)=>{const c=(i<<24)>>24;return Math.sign(c)*(Math.exp(Math.abs(c)/127*L8)-1)/255});
+  const enc=x=>{const a=Math.min(1,Math.abs(x));return Math.sign(x)*Math.round(127*Math.log(1+255*a)/L8)};
+  const clip=(x,a,b)=>x<a?a:x>b?b:x;
+  function engine(){
+    // k = campioni per cella: 1, 2 o 4. n = celle incise. u = punto della testina dentro il loop
+    const s={buf:new Int8Array(N),n:0,k:2,dur:1,u:0,L:1,s0:0,rec:0,run:1,speed:1,v:0,cv:1,len:1,start:0,trig:0,turns:0,tick0:0,out:[0,0],loops:0,heads:0,wet:1,mode:0,hold:0,time:.5,back:.45,ratio:5,beat:0,T:0,phase:0};
+    let sum=0,cnt=0,d=[0,0],last=[0,0],was=[0,0],mix=[1,0],gain=[1,0];
+    const cell=i=>DEC[s.buf[i]&255],wrap=u=>{u%=s.L;return u<0?u+s.L:u};
+    // Tra una cella e l'altra passa una curva; ad alta velocita' fa la media, senno' fischia
+    const point=u=>{const i=Math.floor(u),f=u-i,g=q=>cell(s.s0+clip(i+q,0,s.L-1)),a=g(-1),b=g(0),c=g(1),e=g(2);
+      return b+.5*f*(c-a+f*(2*a-5*b+4*c-e+f*(3*(b-c)+e-a)))};
+    const read=(u,w)=>{const m=Math.max(1,Math.ceil(Math.abs(w)));let y=0;for(let j=0;j<m;j++)y+=point(u+j*w/m);return y/m};
+    s.region=()=>{const L=Math.max(Math.min(s.n,Math.ceil(.02*RATE/s.k)),Math.round(s.n*s.len*s.len));s.L=Math.max(1,L);s.s0=Math.floor(clip(s.start,0,1)*(s.n-s.L))};
+    s.record=on=>{if(on){s.rec=1;d=[...last];s.n=0;s.k=[1,2,4][s.dur];sum=cnt=0}else if(s.rec){s.rec=0;s.u=0;s.run=1;s.v=s.speed;s.region();s.trig=1;was=[-1e9,-1e9]}};
+    // Le testine e il suono dal vivo insieme: a meta' sono tutti e due pieni, ai lati ne resta uno. Le punte si arrotondano
+    const output=(x,open=0)=>{                                                // open = quanto live passa comunque
+      gain[0]+=(Math.min(1,2*s.wet)-gain[0])*.01;gain[1]+=(Math.max(open,Math.min(1,2-2*s.wet))-gain[1])*.01;
+      mix[0]+=((s.heads===2?0:1)-mix[0])*.01;mix[1]+=((s.heads===1?1:0)-mix[1])*.01;
+      const live=clip(x,-1,1)*gain[1],knee=1-.3*gain[1];
+      for(let j=0;j<2;j++){const y=(last[0]*mix[j]+last[1]*(1-mix[j]))*gain[0]+live,a=Math.abs(y),t=(a-knee)/Math.max(1e-6,1-knee);
+        s.out[j]=a<=knee?y:clip(Math.sign(y)*(knee+(1-knee)*t/(1+t)),-1,1)}
+      return s.out};
+    const hush=()=>{for(let j=0;j<2;j++)last[j]=d[j]*=.985};                    // le testine tacciono senza schiocco
+    // ---- Delay: il nastro incide sempre, le testine rileggono l'ultimo pezzo. A legge a T, B a meta' strada
+    const RATIO=[1/4,1/3,1/2,2/3,3/4,1,3/2,2],MAX=N/2-16;let w=N,now=0,h=[],lp=0,dc=0,ink=0,raw=0,seam=1,held=0,since=1e9;
+    const old=i=>DEC[s.buf[((clip(i,w-N+4,w-1)%N)+N)%N]&255];
+    const tap=u=>{const i=Math.floor(u),f=u-i,a=old(i-1),b=old(i),c=old(i+1),e=old(i+2);return b+.5*f*(c-a+f*(2*a-5*b+4*c-e+f*(3*(b-c)+e-a)))};
+    const wanted=()=>{let t=s.time*s.time*MAX;if(s.beat){t=s.beat/s.k*RATIO[s.ratio];while(t>MAX)t/=2}return clip(t,.01*RATE/s.k,MAX)};
+    s.clean=()=>{s.buf.fill(0);s.n=s.rec=sum=cnt=0;s.hold=0;s.run=1;w=N;lp=dc=raw=0;seam=1;d=[...last];s.k=[1,2,4][s.dur];s.v=s.speed;s.T=wanted();h=[0,1].map(()=>({at:N,e:0,u:0}));was=[-1e9,-1e9]};
+    const delay=x=>{
+      if(s.k!==[1,2,4][s.dur])s.clean();
+      since++;if(s.trig){s.trig=0;s.beat=since<RATE*4?since:0;since=0}else if(since>RATE*4)s.beat=0;     // il clock in TR1 da' il tempo
+      const move=.6/s.k;s.T+=clip((wanted()-s.T)*39/65536,-move,move);                                  // cambiando tempo la nota scivola
+      const to=s.run?s.speed:0;if(Math.abs(to-s.v)<6e-5)s.v=to;else s.v+=(to-s.v)*39/65536;
+      const v=s.v*s.cv,step=v/s.k,loud=Math.min(1,Math.abs(v)*20),m=Math.max(1,Math.ceil(Math.abs(step)));s.turns+=v/RATE;
+      for(let j=0;j<2;j++){const q=h[j],L=j?s.T/2:s.T;q.e+=1/s.k;q.u+=step;
+        if(q.e>=L){q.e-=L;q.at=w+cnt/s.k-(s.hold?0:q.e);q.u=v<0?L+q.e*v:q.e*v;if(!j)s.loops++}
+        else if(q.u<0||q.u>=L){q.u%=L;if(q.u<0)q.u+=L}
+        const p=q.at-L+q.u;let y=0;for(let i=0;i<m;i++)y+=tap(p+i*step/m);y*=loud/m;
+        if(Math.abs(p-was[j])>Math.abs(step)+1/s.k+.01)d[j]=last[j]-y;was[j]=p;
+        d[j]*=.985;last[j]=y+d[j]}
+      s.phase=h[0].e/s.T;
+      const y=s.heads===2?last[1]:last[0];lp+=(y-lp)*.6;dc+=(lp-dc)*.002;                             // ogni ripetizione e' un po' piu' scura
+      if(held&&!s.hold)seam=1;held=s.hold;                                                             // il pezzo nuovo si attacca morbido al vecchio
+      if(!s.hold){sum+=Math.round(x*1200)/1200+(lp-dc)*s.back*1.15;if(++cnt>=s.k){const q=sum/s.k;if(seam)ink=raw-q;seam=0;ink*=63/64;raw=q+ink;s.buf[w%N]=enc(Math.tanh(raw));w++;sum=cnt=0}}
+      return output(x)};
+    s.tick=x=>{
+      if(s.mode!==now){now=s.mode;s.trig=0;since=1e9;s.beat=0;s.clean()}
+      if(now)return delay(x);
+      if(s.rec){sum+=Math.round(x*1200)/1200;s.turns+=1/RATE;
+        if(++cnt===s.k){s.buf[s.n++]=enc(Math.tanh(sum/s.k));sum=cnt=0;if(s.n===N)s.record(0)}
+        hush();return output(x,1)}
+      if(s.n<8){hush();return output(x,1)}
+      const L=s.L,z=s.s0;s.region();let jump=L!==s.L||z!==s.s0;
+      if(jump)s.u=wrap(s.u);
+      const to=s.run?s.speed:0;if(Math.abs(to-s.v)<6e-5)s.v=to;else s.v+=(to-s.v)*39/65536;                                    // il motore ci mette un attimo
+      const v=s.v*s.cv,step=v/s.k;s.u+=step;s.turns+=v/RATE;
+      if(s.trig){s.u=v<0?s.L-1:0;s.trig=0;jump=true}
+      if(s.u<0||s.u>=s.L){s.u=wrap(s.u);s.loops++;jump=true}
+      const loud=Math.min(1,Math.abs(v)*20);                                 // nastro fermo = silenzio
+      for(let j=0;j<2;j++){const p=wrap(s.u+j*s.L/2),y=read(p,step)*loud,far=Math.abs(p-was[j])>Math.abs(step)+.01;was[j]=p;
+        if(jump&&!j||far)d[j]=last[j]-y;                            // niente schiocchi dove il nastro e' giuntato
+        d[j]*=.985;last[j]=y+d[j];}
+      return output(x,to?0:1-loud)};                                         // a nastro fermo si sente il live
+    return s}
+  // Quello che entra in CV1
+  function source(){let t=0,step=-1,e=0,p=0,f=220,z=0,kind=0,seed=7,b=0;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return seed/2147483648};
+    const pp=[0,0,0],LONG=[[146.83,220,349.23],[116.54,233.08,349.23],[130.81,196,311.13],[110,220,329.63]];let lt=0;
+    const SEQ=[0,-1,7,-1,-1,10,-1,12,-1,-1,3,-1,-1,-1,-1,-1],DR=[1,0,3,0,2,0,3,1,0,0,1,0,2,0,3,3];
+    return(id,beat)=>{const u=beat/4;t+=1/RATE;
+      if(t>=u){t-=u;step=(step+1)%(id===2?32:16);
+        if(id===0&&SEQ[step]>=0){f=146.83*2**(SEQ[step]/12);e=1;p=0;kind=0}
+        if(id===1&&DR[step]){kind=DR[step];e=1;p=0}
+        if(id===2&&step===0){kind=0;f=293.66;e=1;p=0}}
+      if(id===3){const c=LONG[Math.floor(lt/(4*beat))%4],q=(lt/(4*beat))%1;lt+=1/RATE;e=Math.min(1,q*6)*Math.min(1,(1-q)*9);let y=0;
+        for(let i=0;i<3;i++){pp[i]=(pp[i]+c[i]/RATE)%1;const a=2*Math.PI*pp[i];y+=Math.sin(a+(.5+1.1*q)*Math.sin((i===1?3:2)*a))}return .27*e*y}
+      if(id!==1&&kind)e=0;
+      if(kind===0){e*=1-1/(RATE*.16);p+=f/RATE;const m=e*e*3;return .75*e*Math.sin(2*Math.PI*p+m*Math.sin(4*Math.PI*p))}
+      if(kind===1){e*=1-1/(RATE*.11);p+=(48+190*e**6)/RATE;return .9*e*Math.sin(2*Math.PI*p)}
+      z=rnd();b+=(z-b)*.45;
+      if(kind===2){e*=1-1/(RATE*.06);p+=190/RATE;return e*(.5*b+.35*Math.sin(2*Math.PI*p))}
+      e*=1-1/(RATE*.018);return .35*e*(z-b)}}
+  function player(sr){const e=engine(),src=source(),m={on:0,vol:0,src:0,wet:1,rev:0,heads:0,speed:1,len:1,start:0,dur:1,run:1,clk:0,cv:0,mode:0,hold:0,time:.5,back:.45,ratio:5},r=RATE/sr;let left=0,vol=0,x=0,lt=0,a=0,b=0,ck=0;const beat=.6;
+    const C=[1531,1777,1999,2251].map(n=>({b:new Float32Array(n),i:0,l:0}));
+    e.record(1);while(e.rec)e.tick(src(0,beat));                             // si apre con un nastro gia' inciso
+    const tick=()=>{lt+=1/RATE;const l=m.cv?Math.sin(2*Math.PI*.12*lt):0;
+      e.speed=m.speed;e.cv=m.cv===1?Math.pow(2,l):1;e.start=clip(m.start+(m.cv===2?.5*l:0),0,1);e.len=clip(m.len+(m.cv===3?.5*l:0),0,1);e.dur=m.dur;e.run=m.run;e.heads=m.heads;e.wet=m.wet;e.mode=m.mode;e.hold=m.hold;e.ratio=m.ratio;e.back=clip(m.back+(m.cv===2?.4*l:0),0,1);e.time=clip(m.time+(m.cv===3?.25*l:0),0,1);
+      ck+=1/((m.mode?1:2)*beat*RATE);if(ck>=1){ck-=1;if(m.clk)e.trig=1}
+      x=src(m.src,beat);const o=e.tick(x);
+      a=.75*o[0];b=.75*o[1];
+      if(m.rev){const q=C.map(c=>c.b[c.i]),h=(q[0]+q[1]+q[2]+q[3])/2;        // sta fuori dal modulo
+        C.forEach((c,i)=>{c.l+=(q[i]-h-c.l)*.45;c.b[c.i]=(i&1?b:a)*.35+c.l*.9;c.i=(c.i+1)%c.b.length});a=.75*a+q[0]+.6*q[2];b=.75*b+q[1]+.6*q[3]}};
+    return{e,m,tick,set:q=>{if('record'in q){e.dur=m.dur;e.record(q.record)}else Object.assign(m,q)},fill(L,R){for(let i=0;i<L.length;i++){let need=r,A=0,B=0;
+      while(need>1e-9){if(left<=1e-9){tick();left=1}const d=Math.min(left,need);A+=d*a;B+=d*b;left-=d;need-=d}
+      vol+=((m.on?m.vol:0)-vol)*.002;L[i]=Math.tanh(A/r)*vol;R[i]=Math.tanh(B/r)*vol}}}}
+  // Per lo schermo: quanto nastro e' passato e a che punto siamo
+  const view=e=>({turns:e.turns,part:e.mode?clip(e.T/(N/2),0,1):(e.rec?e.n:e.s0+e.u)/N,rec:e.rec,n:e.n,k:e.k,mode:e.mode,hold:e.hold,phase:e.phase,beat:e.beat});
+  return{engine,source,player,view,DEC,RATE,N,FLOW}};
+const D=DSP();
+</script>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
+const GL={F:'74644',A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',R:'65655',S:'34216',T:'72222',W:'55775',Y:'55222',U:'55557',V:'55552',Z:'71247',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700','+':'02720','.':'00002','/':'11244'};
+const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+function tiny(s,y,inv){const w=s.length*4-1,x=Math.round(64-w/2);for(let j=-2;j<7;j++)for(let i=-2;i<=w+1;i++)put(x+i,y+j,0);
+if(inv)for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,1);
+[...s].forEach((k,i)=>{if(k!==' ')for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+GL[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+const SPEED=[0,1/16,1/8,1/4,1/3,1/2,2/3,3/4,1,3/2,2,3,4],NAME=['0','1/16','1/8','1/4','1/3','1/2','2/3','3/4','1','3/2','2','3','4'];
+const PAR=[['LUNGO','INIZIO','DURATA','TESTINE','WET/DRY','MODO'],['TEMPO','RIPETI','DURATA','TESTINE','WET/DRY','MODO']],MODE=['LOOP','DELAY'],RAT=['1/4','1/3','1/2','2/3','3/4','1','3/2','2'],HEADS=['A+B','A','B'];
+let gear=8,par=0,run=1,rec=0,playing=false,shown=0,label=null,node=null,ac=null,last=performance.now(),due=0,seen=null;
+let mode=0,hold=0,ratio=5;const vals=[[100,0,1,0,100],[52,45,1,0,50]];let val=vals[0];const angle=[0,1];let turns=0,part=0;
+const clocked=()=>mode&&seen&&seen.beat>0;
+const local=D.player(D.RATE),speed=()=>Math.sign(gear)*SPEED[Math.abs(gear)],sp=()=>(gear<0?'-':'')+NAME[Math.abs(gear)];
+const time=t=>t<1?Math.round(t*1000)+' MS':t.toFixed(1)+' S';
+const text=()=>[PAR[mode][par],par===5?MODE[mode]:mode&&par===0?(clocked()?RAT[ratio]:time(Math.max(.01,[1,2,4][val[2]]*D.N/2/D.RATE*(val[0]/100)**2))):mode&&par===2?time([1,2,4][val[2]]*D.N/2/D.RATE):par===0?time(Math.max(.02,(seen&&seen.n?seen.n*seen.k:D.N*[1,2,4][val[2]])/D.RATE*(val[0]/100)**2)):par===1||par===4?''+val[par]:par===3?HEADS[val[3]]:time([1,2,4][val[2]]*D.N/D.RATE)];
+const nice=l=>l[0]==='WET/DRY'?'Wet/Dry '+l[1]:l[0][0]+l[0].slice(1).toLowerCase()+' '+(l[0]==='TESTINE'?l[1]:l[1].toLowerCase());
+function words(){$('wl').textContent=nice(['VELOCITA',sp()]).replace('Velocita','Velocità');$('wr').textContent=nice(text());$('lb').textContent=mode?(hold?'Premi: sciogli':'Premi: congela'):rec?'Premi: ferma e metti in loop':'Premi: registra';$('up').textContent=run?'Su: ferma':'Su: fai girare'}
+function send(more){const m=more||{on:playing?1:0,vol:Math.pow($('vol').value/100,2)*1.4,src:+$('src').value,wet:val[4]/100,rev:$('rev').checked?1:0,heads:val[3],clk:$('clk').checked?1:0,cv:+$('cv').value,speed:speed(),len:val[0]/100,start:val[1]/100,dur:val[2],run,mode,hold,ratio,time:val[0]/100,back:val[1]/100};
+local.set(m);if(node)node.send(m);words()}
+// Una bobina da studio: flangia chiara, mozzo nero e tre finestre. Dove dietro c'e' il nastro la finestra e' nera
+const packed=f=>Math.sqrt(121+Math.max(0,Math.min(1,f))*(676-121));
+function reel(cx,cy,f,a){const R=30,pack=packed(f),T=2.0944;
+for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++){const r=Math.hypot(x,y);if(r>R+.4)continue;
+const t=(((Math.atan2(y,x)-a)%T)+T)%T-T/2,q=T/2-Math.abs(t),u=r*Math.cos(t),s=Math.abs(r*Math.sin(t)),half=3.2+(u-13.5)*.42;  // t = 0 in mezzo alla finestra
+let v=1;
+if(u>13.5&&r<25.5&&s<half)v=r>=pack&&u>14.5&&r<24.5&&s<half-1.05?1:0;                    // la finestra e il suo contorno
+if(r<9.6||r>11&&r<13&&r*Math.sin(q)<1)v=0;                                               // mozzo e forellini
+if(r<2.3||r>3.5&&r<7.6&&q<1&&r*Math.sin(q)<.8)v=1;                                       // perno e tre incastri
+put(cx+x,cy+y,v)}}
+function draw(){buf.fill(0);const now=performance.now();if(seen){
+const go=seen.turns-turns;turns=seen.turns;part+=(seen.part-part)*.2;                      // quando il loop ricomincia le bobine si riassestano
+angle[0]=(angle[0]+go*D.FLOW/packed(1-part))%6.28319;angle[1]=(angle[1]+go*D.FLOW/packed(part))%6.28319;
+reel(32,31,1-part,angle[0]);reel(96,31,part,angle[1]);
+if(seen.mode?seen.hold||seen.phase<.25:seen.rec&&now%800<500)for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++)if(x*x+y*y<11)put(64+x,57+y,1)}
+if(now<shown&&label){tiny(label[0],2,false);tiny(label[1],10,true)}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0)}
+function take(v){if(rec&&!v.rec&&!waiting){rec=0;run=1;words()}if(v.rec)waiting=0;seen=v}
+let waiting=0;
+function frame(t){const dt=Math.max(0,Math.min(.05,(t-last)/1000));last=t;
+if(!playing){due+=dt*D.RATE;while(due>=1){local.tick();due--}take(D.view(local.e))}draw();requestAnimationFrame(frame)}
+async function audio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();
+try{const code='const D=('+DSP+')();registerProcessor("nastro",class extends AudioWorkletProcessor{constructor(){super();this.p=D.player(sampleRate);this.k=0;this.port.onmessage=e=>this.p.set(e.data)}process(i,o){const c=o[0];this.p.fill(c[0],c[1]);if(++this.k%6===0)this.port.postMessage(D.view(this.p.e));return true}})';
+await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+const w=new AudioWorkletNode(ac,'nastro',{numberOfInputs:0,outputChannelCount:[2]});w.port.onmessage=e=>{if(playing)take(e.data)};w.connect(ac.destination);node={send:m=>w.port.postMessage(m)}}
+catch(err){const w=ac.createScriptProcessor(1024,0,2),p=D.player(ac.sampleRate);w.onaudioprocess=e=>{p.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));if(playing)take(D.view(p.e))};w.connect(ac.destination);node={send:m=>p.set(m),keep:w}}}
+return ac.resume()}
+$('play').onclick=async()=>{playing=!playing;$('play').textContent=playing?'Silenzio':'Suona';if(playing)await audio();send()};
+const touch=l=>{label=l;shown=performance.now()+2500;send()},lim=(x,a,b)=>Math.max(a,Math.min(b,x));
+const left=d=>{gear=lim(gear+d,-12,12);touch(['VELOCITA',sp()])};
+const turn=d=>{if(par===5){const m=lim(mode+d,0,1);if(m!==mode){vals[m][3]=val[3];vals[m][2]=val[2];mode=m;val=vals[m];hold=rec=waiting=0;run=1}return touch(text())}
+if(!par&&clocked()){ratio=lim(ratio+d,0,7);return touch(text())}
+val[par]=par>1&&par<4?lim(val[par]+d,0,2):lim(val[par]+d*4,0,100);touch(text())};
+$('lm').onclick=()=>left(-1);$('lp').onclick=()=>left(1);$('rm').onclick=()=>turn(-1);$('rp').onclick=()=>turn(1);
+$('lb').onclick=()=>{if(mode){hold^=1;run=1;shown=0;return send()}rec^=1;waiting=rec;run=1;shown=0;send();send({record:rec})};
+$('rb').onclick=()=>{par=(par+1)%6;touch(text())};
+$('up').onclick=()=>{run^=1;touch(['NASTRO',run?'GIRA':'FERMO'])};$('dn').onclick=()=>{gear=-gear;touch(['VELOCITA',sp()])};
+for(const i of['vol','src','rev','clk','cv'])$(i).oninput=()=>send();
+send();requestAnimationFrame(frame);
+</script></body></html>

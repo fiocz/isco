@@ -1,6 +1,6 @@
 # ISCO
 
-Eleven full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
+Twelve full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
 Every app uses the whole display and all the jacks. What you see is what comes out.
 
 ISCO is the *innermost stable circular orbit*: the last circle you can ride around a black hole before you fall in.
@@ -8,7 +8,7 @@ The first app is a ball running around a circle, so the name fits.
 
 The on-screen words are in Italian: there is a small dictionary below.
 
-![The eleven apps of ISCO](images/isco.png)
+![The twelve apps of ISCO](images/isco.png)
 
 ## The apps
 
@@ -25,6 +25,7 @@ The on-screen words are in Italian: there is a small dictionary below.
 | **La Mosca** | A fly living inside the screen. Its flight and its steps become CVs and triggers, and you can hear it buzz. |
 | **Vettore** | A vector oscillator. Four letters, four waves, and a ball with a moon that travels between them. |
 | **Grani** | A granular delay. Sound goes in, and comes out in grains: normal, an octave up, an octave down and backwards. |
+| **Nastro** | A tape machine. Record a few seconds, loop them, and play them very slowly, fast or backwards while the reels turn. It is also a tape delay. |
 
 **[Read the manual](MANUAL.md)**: how every app works, all the controls, and patches to start with.
 
@@ -46,9 +47,9 @@ If you had the first ISCO, with Hemisphere, set up your apps again after updatin
 
 ## What has been tested
 
-- All eleven apps are tested on a computer against a mock module (`./test.sh`).
-- We use one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca, Vettore and Grani have been played on it.
-- Grani takes audio into a jack made for control voltages, with a faster reading of the inputs that we wrote for it. On our module it sounds clean. Tell us how it sounds on yours.
+- All twelve apps are tested on a computer against a mock module (`./test.sh`).
+- We use one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca, Vettore, Grani and Nastro have been played on it.
+- Grani and Nastro take audio into a jack made for control voltages, with a faster reading of the inputs that we wrote for it. On our module it sounds clean. Tell us how it sounds on yours.
 - The separate CV inputs of Spigolo are newer: tested on the computer, **not yet on a module**.
 
 This is a hobby project, with no warranty. Use it at your own risk.
@@ -209,6 +210,25 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 
 **Punto** is how far back the grains are taken, up to about a second and a half. **Grana** is how long they are, from 10 to 500 ms. **Nuvola** is how many they are and how far they scatter.
 
+### Nastro
+![Nastro](images/nastro.png)
+
+| | |
+|---|---|
+| Left encoder | Velocità (press: record, press again: close the loop and play. In Delay: freeze) |
+| Right encoder | value of the parameter (press: next one) |
+| Up / down buttons | stop and start the tape / backwards |
+| TR1 / TR2 | back to the start of the loop / record while the gate is high. In Delay: clock / freeze |
+| TR3 / TR4 | backwards / stop, while the gate is high |
+| CV1 | **the sound goes in here** |
+| CV2 / CV3 / CV4 | speed (1 V/oct) / Inizio / Lungo. In Delay: speed / Ripeti / Tempo |
+| A, B | the sound, from two playback heads |
+| C / D | a trigger at every loop or repeat / position in it, 0 to 5 V |
+
+**Modo** chooses between *Loop* and *Delay*. **Velocità** is the speed, from 1/16 to 4 times, and below zero it plays backwards. **Wet/Dry** mixes the tape with the live sound: at 50 both are full. **Testine** chooses the heads.
+In Loop, **Lungo** is how much tape is in the loop, **Inizio** is where it starts, and **Durata** is how much you record next time.
+In Delay, **Tempo** is the time between repeats, **Ripeti** is how many you hear, and **Durata** is the longest time.
+
 ## Small dictionary
 
 | Italian | English | | Italian | English |
@@ -240,6 +260,11 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 | Vetro | glass | | Grani | grains |
 | Grana | grain size | | Nuvola | cloud |
 | Congela | freeze | | Sì / No | yes / no |
+| Nastro | tape | | Velocità | speed |
+| Lungo | long, the loop length | | Inizio | start |
+| Durata | duration | | Testine | tape heads |
+| Gira | it turns | | Fermo | stopped |
+| Modo | mode | | Ripeti | repeat |
 
 ## Build it yourself
 

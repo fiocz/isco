@@ -15,6 +15,7 @@ For installation and build instructions, see the [README](README.md).
 - [La Mosca](#la-mosca): a fly
 - [Vettore](#vettore): vector oscillator
 - [Grani](#grani): granular delay
+- [Nastro](#nastro): tape machine and tape delay
 
 ## Things all the apps share
 
@@ -28,7 +29,7 @@ For installation and build instructions, see the [README](README.md).
 
 **Pitch.** Pitch inputs and outputs follow 1 V per octave.
 
-**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori, La Mosca, Vettore and Grani the words appear when you touch a control and go away after 2.5 seconds.
+**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori, La Mosca, Vettore, Grani and Nastro the words appear when you touch a control and go away after 2.5 seconds.
 
 ---
 
@@ -527,7 +528,7 @@ The speed is slowed down, or you would not see it. How often it lands is our own
 - The outputs carry only the grains: mix the dry sound yourself.
 - The memory has 8 bits per sample at 16.7 kHz, so it is darker and dustier than a modern delay. We like it.
 - CV1 is a control input doing an audio job. The full range is ±3 V: louder peaks are rounded off. A hot oscillator may need an attenuator.
-- The memory is empty when you switch the module on.
+- The memory is empty when you switch the module on. Nastro uses the same memory, so opening one of the two erases the sound of the other.
 
 **Try this**
 - One long note in, freeze, then turn Punto slowly: you walk inside the note.
@@ -535,3 +536,106 @@ The speed is slowed down, or you would not see it. How often it lands is our own
 - Drums in, Nuvola at 0 and a clock into TR1: the beat comes back in slices, and D plays them backwards.
 - A slow LFO into CV2 with the sound frozen: the module plays by itself.
 - Grana at the shortest, Nuvola at 100: a cloud of dust.
+
+---
+
+## Nastro
+
+*Nastro* means tape. It is a small tape machine with two modes. In **Loop** you record a few seconds, and they play in a loop at the speed you like, in both directions. In **Delay** it is a tape echo. The screen shows only the two reels: through their windows you see the tape winding from one to the other, and they turn as the tape really moves.
+
+![Nastro](images/nastro.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | Velocità, the speed |
+| Left encoder, press | Loop: record; press again to close the loop and play it. Delay: freeze, press again to let go |
+| Right encoder | value of the parameter |
+| Right encoder, press | go to the next one |
+| Up button | stop the tape, start it again |
+| Down button | backwards |
+
+The right encoder moves through six parameters:
+
+| Loop | Delay |
+|---|---|
+| Lungo, the length of the loop | Tempo, the time between repeats |
+| Inizio, where the loop begins | Ripeti, how many repeats |
+| Durata, how much you record next time | Durata, the longest time |
+| Testine, the heads | Testine, the heads |
+| Wet/Dry | Wet/Dry |
+| Modo | Modo |
+
+| Jack | Loop | Delay |
+|---|---|---|
+| CV1 | the sound goes in here | the same |
+| CV2 | speed, 1 V per octave | speed of the repeats |
+| CV3 | adds to Inizio | adds to Ripeti |
+| CV4 | adds to Lungo | adds to Tempo |
+| TR1 | back to the start of the loop | clock |
+| TR2 | records while the gate is high, then plays | freezes while the gate is high |
+| TR3 | backwards while the gate is high | the same |
+| TR4 | stops the tape while the gate is high | the same |
+| A, B | the sound, ±3 V | the same |
+| C | a trigger every time the loop starts | a trigger at every repeat |
+| D | position in the loop, 0 to 5 V | position in the repeat, 0 to 5 V |
+
+**Velocità** (speed) moves in steps that are also musical intervals: 1/16, 1/8, 1/4, 1/3, 1/2, 2/3, 3/4, 1, 3/2, 2, 3 and 4. Below zero the tape runs backwards. The motor takes a moment to change speed, so the pitch slides, and when you stop the tape the sound sinks and dies.
+
+**Wet/Dry** mixes the tape with the sound coming in. At 100 you hear only the tape, at 0 only the live sound, and at 50 both are full. Loop and Delay each keep their own setting.
+
+**Modo** (mode) switches between Loop and Delay. Changing it empties the tape.
+
+### Loop
+
+**Recording.** A dot blinks between the reels while you record, and you hear the input at A and B. A new recording erases the old one. When the tape is full, it closes the loop by itself.
+
+**Tape stopped.** When the tape is stopped or empty you hear the live sound, even with Wet/Dry at 100.
+
+**Lungo** (length) is how much tape is in the loop, down to a fiftieth of a second. **Inizio** (start) is where the loop begins; with the whole tape in the loop it changes nothing.
+
+**Durata** (duration) is how much you record next time. The memory is always the same, so more time means a darker sound:
+
+| Durata in Loop | Durata in Delay | Sound |
+|---|---|---|
+| 1.5 seconds | 0.7 seconds | clear |
+| 2.9 seconds | 1.5 seconds | darker |
+| 5.9 seconds | 2.9 seconds | very dark, almost a telephone |
+
+**Testine** (heads) chooses what comes out:
+- *A+B*: the first head from A, and a second head, half a loop away, from B.
+- *A* or *B*: that head alone, from both outputs.
+
+### Delay
+
+The tape records all the time, and the heads read it back later. The dot between the reels beats with the repeats.
+
+**Tempo** (time) is the distance between repeats, up to the time set by Durata. When you change it, the pitch slides. With a clock in TR1 it becomes a division of the clock: 1/4, 1/3, 1/2, 2/3, 3/4, 1, 3/2 or 2, and CV4 moves from one to the next. If the result is longer than the tape, it is halved until it fits. The clock can be as slow as one pulse every four seconds; when it stops for longer than that, Tempo goes back to your own value.
+
+**Ripeti** (repeat) is how many repeats you hear. Every repeat is a little darker. Near the top the echo feeds itself and never ends, so **turn it up with care**.
+
+**Velocità** changes the pitch of the repeats, not the time between them: at 2 every repeat climbs another octave, and below zero they come out backwards.
+
+**Freeze** (left encoder press, or a gate in TR2) stops the recording and keeps the last echo turning. The dot stays on.
+
+**Testine** in Delay:
+- *A+B*: B plays halfway between the repeats of A, so left and right bounce.
+- *A* or *B*: that head alone, from both outputs. B repeats twice as fast.
+
+Changing Durata empties the tape.
+
+### Good to know
+
+- The tape is lost when you switch the module off, or when you open Grani, which uses the same memory. Opening the other apps keeps it.
+- CV1 is a control input doing an audio job. The full range is ±3 V, and louder peaks are rounded off.
+
+### Try this
+
+- A long chord, speed 1/4, A left and B right, and a reverb after them.
+- A sequencer into CV2: the tape becomes a sampler that follows the notes.
+- Lungo very short and a slow LFO into CV3: a scan through the sound.
+- A clock into TR1: the loop, or the echo, stays in time with the rest of the patch.
+- A gate into TR4 at the end of the bar: tape stop.
+- C into an envelope and D into a filter: the patch breathes with the loop.
+- Delay, speed 2, Ripeti around 60: every note climbs into the sky.
+- Delay, a few notes, then freeze and play over them with Wet/Dry at 50.
+

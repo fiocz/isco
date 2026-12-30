@@ -7,9 +7,9 @@
 #undef private
 // Uso: prova suono_prototipo.bin schermi_prototipo.bin
 int bad=0;void ok(bool b,const char*s){printf("%s  %s\n",b?"ok ":"NO ",s);bad+=!b;}
-using App=Grani;const int N=GRANI_CELLS;
+using App=Grani;const int N=SUONO_CELLS;
 template<class T>std::vector<T> rd(const char*f){std::vector<T> v;T x;FILE*F=fopen(f,"rb");while(F&&fread(&x,sizeof x,1,F)==1)v.push_back(x);if(F)fclose(F);return v;}
-void wipe(){memset(grani_sound,0,N);}
+void wipe(){memset(suono_cells,0,N);}
 void set(App&a,int p,int g,int n){int v[3]={p,g,n};for(int i=0;i<3;i++){a.value[i]=v[i];a.now[i]=((v[i]*32768+50)/100)<<8;}}
 void in(double volt){OC::ADC::Fake()=lround(volt*6553.6);} // 10 V in 65536 passi, come il modulo
 int busy(App&a){int t=0;for(auto&r:a.grain)for(auto&g:r)t+=g.left>0;return t;}
@@ -20,7 +20,7 @@ int main(int c,char**v){
    for(int i=0;i<20000;i++){if(q[4]&&i==q[4])a.frozen=true;int x=floor((.45*sin(2*M_PI*146.83*i/16667)+.35*sin(2*M_PI*(300+i/200.)*i/16667))*(.6+.4*sin(i/3000.))*32768+.5);a.Tick(x,i%q[3]==7);for(int o=0;o<4;o++){double r=R[f++]/32767.,d=a.out[o]/4608.-r;p+=r*r;e+=d*d;}}
    double db=10*log10(e/(p+1e-9));printf("  punto %3d grana %3d nuvola %3d: scarto %.0f dB\n",q[0],q[1],q[2],db);g&=db<-30;}
   ok(g&&f==R.size(),"il suono e' quello del prototipo, grano per grano");
-  FILE*F=fopen(v[2],"rb");int d=0,k=0,h[7+160];static uint8_t Y[8192];static App a;while(fread(h,sizeof h,1,F)==1){a=App();if(fread(grani_sound,N,1,F)!=1||fread(Y,8192,1,F)!=1)break;a.recorded=h[0];a.head=h[0]%N;a.ticks=100000;
+  FILE*F=fopen(v[2],"rb");int d=0,k=0,h[7+160];static uint8_t Y[8192];static App a;while(fread(h,sizeof h,1,F)==1){a=App();if(fread(suono_cells,N,1,F)!=1||fread(Y,8192,1,F)!=1)break;a.recorded=h[0];a.head=h[0]%N;a.ticks=100000;
     if(h[1]){a.text=h[1]-1;a.text_ticks=99;}a.value[0]=h[2];a.value[1]=h[3];a.value[2]=h[4];a.cloud_selected=h[5];a.by_hand=h[6];
     for(int i=0;i<40;i++){int*q=h+7+4*i;a.dots[i]={uint32_t(100000-q[3]),uint16_t(q[1]),uint16_t(q[2]),uint8_t(q[0]),true};}
     memset(scr,0,sizeof scr);a.View();for(int i=0;i<8192;i++)d+=(Y[i]!=0)!=scr[i/128][i%128];k++;}fclose(F);
@@ -32,7 +32,7 @@ int main(int c,char**v){
  {double e[2];for(int z=0;z<2;z++){a=App();wipe();set(a,20,60,50);e[z]=0;for(int i=0;i<80000;i++){in(z?4:0);a.Controller();if(i>60000)for(int o:a.out)e[z]=std::max(e[z],fabs(o/1536.));}}printf("  volt in uscita con 4 V fermi: %.4f\n",e[1]);ok(e[0]==0&&e[1]<.05,"silenzio in entrata, silenzio in uscita; una tensione ferma non fa tonfi");}
  {bool g=true;for(int s=-65534;s<=65534;s+=7){int k=App::Encode(s);double t=tanh(s/32768.),r=App::Decode(k)/32767.;g&=fabs(r-t)<=.025*fabs(t)+.0002;}ok(g,"ogni livello torna com'era, entro il 2,5 per cento");}
  {bool g=true;for(int p=0;p<=100;p++){double s=.01*pow(50,p/100.)*16667;g&=fabs(App::LengthAt((p*32768+50)/100)/256.-s)<s*.0005+.02;}ok(g,"Grana va da 10 a 500 millesimi");}
- {a=App();wipe();set(a,30,50,50);bool g=true;std::vector<int8_t> m;for(int i=0;i<60000;i++){in(rand()%4-1.5);a.gt[1]=i>=30000&&i<50000;a.Controller();if(i==30000)m.assign(grani_sound,grani_sound+N);if(i==49999)g&=!memcmp(m.data(),grani_sound,N);}ok(g&&memcmp(m.data(),grani_sound,N),"TR2 alto congela, basso scioglie");
+ {a=App();wipe();set(a,30,50,50);bool g=true;std::vector<int8_t> m;for(int i=0;i<60000;i++){in(rand()%4-1.5);a.gt[1]=i>=30000&&i<50000;a.Controller();if(i==30000)m.assign(suono_cells,suono_cells+N);if(i==49999)g&=!memcmp(m.data(),suono_cells,N);}ok(g&&memcmp(m.data(),suono_cells,N),"TR2 alto congela, basso scioglie");
   a.gt[1]=1;a.Freeze();a.Controller();ok(!a.frozen,"encoder e TR2 insieme si annullano, come due interruttori");}
  {a=App();wipe();set(a,20,20,0);auto go=[&](int n){int s=0;for(int i=0;i<n;i++){int b=a.grain[0][0].left;a.Controller();s+=a.grain[0][0].left>b;}return s;};int w=go(16667);a.ck[0]=1;a.Controller();a.ck[0]=0;int x=go(16667);int y=0;for(int i=0;i<8;i++){a.ck[0]=1;int b=a.grain[0][0].left;a.Controller();y+=a.grain[0][0].left>b;a.ck[0]=0;y+=go(8332);}int z=go(16667*3.5)+0,q=go(16667*2);ok(w>20&&x<=1&&y==8&&z==0&&q>20,"TR1: un grano a ogni colpo; quando i colpi si fermano ripartono da soli");}
  {bool g=true;for(int k=0;k<3;k++){a=App();set(a,50,50,50);a.in[k+1]=4608;for(int i=0;i<3000;i++)a.Controller();g&=abs((a.now[k]>>8)-32768)<20;for(int j=0;j<3;j++)if(j!=k)g&=abs((a.now[j]>>8)-16384)<20;a.in[k+1]=-9000;for(int i=0;i<3000;i++)a.Controller();g&=(a.now[k]>>8)<20;}ok(g,"CV2 Punto, CV3 Grana, CV4 Nuvola: ognuno muove solo il suo");}
