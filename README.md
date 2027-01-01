@@ -1,14 +1,14 @@
 # ISCO
 
-Fourteen full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
+Fifteen full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
 Every app uses the whole display and all the jacks. What you see is what comes out.
 
 ISCO is the *innermost stable circular orbit*: the last circle you can ride around a black hole before you fall in.
-The first app is a ball running around a circle, so the name fits.
+The first app is a ball running around a circle, so the name fits. The last app is Dadi, the dice, and ISCO is complete.
 
 The on-screen words are in Italian: there is a small dictionary below.
 
-![The fourteen apps of ISCO](images/isco.png)
+![The fifteen apps of ISCO](images/isco.png)
 
 ## The apps
 
@@ -28,6 +28,7 @@ The on-screen words are in Italian: there is a small dictionary below.
 | **Nastro** | A tape machine. Record a few seconds, loop them, and play them very slowly, fast or backwards while the reels turn. It is also a tape delay. |
 | **Colpo** | A physically modelled percussion instrument. Choose a material, choose what you hit it with, and hit it. The word on the screen bends like the sound. |
 | **Vocali** | A singing voice: a man, a woman or a robot. The vowel fills the screen and shakes while it sings, and a second voice follows a fifth above. |
+| **Dadi** | Two dice that mangle the sound. At every trigger they roll: one chooses what happens, the other how many pieces. A double falls into the reverb. |
 
 **[Read the manual](MANUAL.md)**: how every app works, all the controls, and patches to start with.
 
@@ -49,9 +50,10 @@ If you had the first ISCO, with Hemisphere, set up your apps again after updatin
 
 ## What has been tested
 
-- All fourteen apps are tested on a computer against a mock module (`./test.sh`).
+- All fifteen apps are tested on a computer against a mock module (`./test.sh`).
 - We use one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca, Vettore, Grani, Nastro, Colpo and Vocali have been played on it.
-- Grani and Nastro take audio into a jack made for control voltages, with a faster reading of the inputs that we wrote for it. On our module it sounds clean. Tell us how it sounds on yours.
+- Dadi is the newest. It runs on our module, but it has spent little time there.
+- Grani, Nastro and Dadi take audio into a jack made for control voltages, with a faster reading of the inputs that we wrote for it. On our module it sounds clean. Tell us how it sounds on yours.
 - The separate CV inputs of Spigolo are newer: tested on the computer, **not yet on a module**.
 
 This is a hobby project, with no warranty. Use it at your own risk.
@@ -262,6 +264,24 @@ The big word is the material, the small one is the beater, and the arrow shows w
 The man sings in capital letters, the woman in handwriting, the robot in binary code.
 **Breath** is how hard it blows, **Pressed** goes from breathy to tight, **Vibrato** and **Glide** are what they say, **Voice** chooses who sings, and **Decay** is how long the voice takes to fade after a trigger.
 
+### Dadi
+![Dadi](images/dadi.png)
+
+| | |
+|---|---|
+| Left encoder | Chance (press: roll the dice) |
+| Right encoder | Mix or Reverb (press: switch) |
+| Up / down buttons | hold the left die / the right die |
+| TR1 / TR2 | roll / roll a double |
+| TR3 / TR4 | hold the left die / the right die, while the gate is high |
+| CV1 | **the sound goes in here** |
+| CV2 / CV3 / CV4 | left die / right die, 1 V for each number / Chance |
+| A / B | the mangled sound / the clean sound |
+| C / D | the sum of the dice, 0 to 5 V / a trigger at every piece |
+
+The left die is the effect: **1** cuts and stutters, **2** repeats higher and higher, **3** rips it backwards, **4** crashes to a stop, **5** speeds up, **6** destroys. The right die is the number of pieces.
+**Chance** is how often the dice hit: empty dice let the sound pass clean. **Mix** is how much you hear, and **Reverb** is how long the tail of a double lasts.
+
 ## Small dictionary
 
 | Italian | English | | Italian | English |
@@ -299,7 +319,7 @@ The man sings in capital letters, the woman in handwriting, the robot in binary 
 | Gira | it turns | | Fermo | stopped |
 | Modo | mode | | Ripeti | repeat |
 | Battente | beater | | Forza | strength |
-| Vocali | vowels | | | |
+| Vocali | vowels | | Dadi | dice |
 
 ## Build it yourself
 

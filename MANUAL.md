@@ -18,6 +18,7 @@ For installation and build instructions, see the [README](README.md).
 - [Nastro](#nastro): tape machine and tape delay
 - [Colpo](#colpo): struck steel, plastic, wood and glass
 - [Vocali](#vocali): a singing voice
+- [Dadi](#dadi): dice that mangle the sound
 
 ## Things all the apps share
 
@@ -31,7 +32,7 @@ For installation and build instructions, see the [README](README.md).
 
 **Pitch.** Pitch inputs and outputs follow 1 V per octave.
 
-**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori, La Mosca, Vettore, Grani, Nastro, Colpo and Vocali the words appear when you touch a control and go away after 2.5 seconds.
+**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori, La Mosca, Vettore, Grani, Nastro, Colpo, Vocali and Dadi the words appear when you touch a control and go away after 2.5 seconds.
 
 ---
 
@@ -530,7 +531,7 @@ The speed is slowed down, or you would not see it. How often it lands is our own
 - The outputs carry only the grains: mix the dry sound yourself.
 - The memory has 8 bits per sample at 16.7 kHz, so it is darker and dustier than a modern delay. We like it.
 - CV1 is a control input doing an audio job. The full range is ±3 V: louder peaks are rounded off. A hot oscillator may need an attenuator.
-- The memory is empty when you switch the module on. Nastro uses the same memory, so opening one of the two erases the sound of the other.
+- The memory is empty when you switch the module on. Nastro and Dadi use the same memory, so opening one of the three erases the sound of the others.
 
 **Try this**
 - One long note in, freeze, then turn Punto slowly: you walk inside the note.
@@ -627,7 +628,7 @@ Changing Durata empties the tape.
 
 ### Good to know
 
-- The tape is lost when you switch the module off, or when you open Grani, which uses the same memory. Opening the other apps keeps it.
+- The tape is lost when you switch the module off, or when you open Grani or Dadi, which use the same memory. Opening the other apps keeps it.
 - CV1 is a control input doing an audio job. The full range is ±3 V, and louder peaks are rounded off.
 
 ### Try this
@@ -765,3 +766,71 @@ The right encoder moves through seven parameters:
 - D into the trigger of a percussion voice: it plays every time the vowel changes.
 
 The voice comes from [Chimera](https://www.chimera.audio/) by Jameson Hodge. Thank you Jameson!
+
+---
+
+## Dadi
+
+*Dadi* means dice. Sound goes into CV1, and at every trigger two dice roll across the screen. The left one chooses what happens to the sound, the right one how many pieces the time between two triggers is cut into. The left die suffers what the sound suffers.
+
+![Dadi](images/dadi.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | Chance |
+| Left encoder, press | roll the dice |
+| Right encoder | Mix or Reverb |
+| Right encoder, press | switch between the two |
+| Up button | hold the left die, press again to let it go |
+| Down button | hold the right die, press again to let it go |
+
+| Jack | What it does |
+|---|---|
+| TR1 | roll the dice |
+| TR2 | roll a double, every time, even with Chance at 0 |
+| TR3 | holds the left die while the gate is high |
+| TR4 | holds the right die while the gate is high |
+| CV1 | the sound goes in here |
+| CV2 | the left die: 1 V is one, 2 V is two, up to 6 V. At 0 V it is random |
+| CV3 | the right die, the same way |
+| CV4 | adds to Chance |
+| A | the mangled sound, ±3 V |
+| B | the clean sound, ±3 V |
+| C | the sum of the dice, 0 to 5 V |
+| D | a trigger at the start of every piece |
+
+**The left die**
+
+| Number | What happens |
+|---|---|
+| 1 | cut and stutter: random pieces of what just passed, at random speeds, some backwards, with holes |
+| 2 | repeat: each time higher and shorter, until it buzzes. With a 1 on the right die it plays an octave down instead |
+| 3 | rip: two pulls backwards in every piece |
+| 4 | crash: every piece slows down and stops, and crumples on the way |
+| 5 | speed up: every piece climbs up to three octaves |
+| 6 | destroy: very few steps of sound, flipping all the time |
+
+**The right die** is the number of pieces, from 1 to 6. When the left die is 6, it is how hard the sound is destroyed.
+
+**Doubles.** When the two numbers are the same, that hit goes into the reverb. The tail stays while the dice go on, and square waves grow around them.
+
+**Chance** is how often the dice hit. When they miss, they show only their outline and the sound passes clean. At 0 they never hit, at 100 they always do.
+
+**Mix** goes from the clean sound at 0 to only the mangled one at 100.
+
+**Reverb** is how long the tail lasts, from about half a second to 6 seconds. At 0 there is no reverb.
+
+**Good to know**
+- The dice need a steady trigger to know how long a piece is. They remember a little more than a second of sound, so very slow triggers are treated as if they were that long.
+- When the triggers stop, the last effect plays for a while, then the sound comes back clean.
+- A small bar under a die means that it is held.
+- CV1 is a control input doing an audio job. The full range is ±3 V, and louder peaks are cut.
+- Dadi uses the same memory as Grani and Nastro: opening it erases the tape.
+
+**Try this**
+- A drum loop into CV1 and a trigger every half bar into TR1. Start with Chance at 30.
+- Hold the left die on 2 and let the right one roll: fills that are never the same.
+- A trigger into TR2 at the end of every fourth bar: the break falls into the reverb.
+- A sequencer into CV2 and CV3: you write the glitches instead of leaving them to luck.
+- D into the trigger of another voice: it follows the cuts.
+- A left and B right: the clean sound on one side, the disaster on the other.

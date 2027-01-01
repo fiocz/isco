@@ -2,7 +2,7 @@ diff --git a/software/platformio.ini b/software/platformio.ini
 index 5d46045..a790ec8 100644
 --- a/software/platformio.ini
 +++ b/software/platformio.ini
-@@ -209,3 +209,32 @@ build_flags =
+@@ -209,3 +209,33 @@ build_flags =
  [env:oc_dev]
  extends = env:T3
  build_flags = ${env.build_flags} -DOC_DEV -DPRINT_DEBUG
@@ -33,6 +33,7 @@ index 5d46045..a790ec8 100644
 +    -DENABLE_APP_NASTRO
 +    -DENABLE_APP_COLPO
 +    -DENABLE_APP_VOCALI
++    -DENABLE_APP_DADI
 +    -DNO_HEMISPHERE
 +    -DOC_VERSION_EXTRA="\"_isco\""
 diff --git a/software/src/OC_ADC.cpp b/software/src/OC_ADC.cpp
@@ -132,7 +133,7 @@ diff --git a/software/src/OC_apps.cpp b/software/src/OC_apps.cpp
 index 446c739..f1aba64 100644
 --- a/software/src/OC_apps.cpp
 +++ b/software/src/OC_apps.cpp
-@@ -73,6 +73,22 @@ namespace menu = OC::menu;
+@@ -73,6 +73,23 @@ namespace menu = OC::menu;
  #include "APP_Backup.h"
  #include "APP_SETTINGS.h"
  
@@ -151,11 +152,12 @@ index 446c739..f1aba64 100644
 +#include "APP_NASTRO.h"
 +#include "APP_COLPO.h"
 +#include "APP_VOCALI.h"
++#include "APP_DADI.h"
 +
  #define DECLARE_APP(a, b, name, prefix) \
  { TWOCC<a,b>::value, name, \
    prefix ## _init, prefix ## _storageSize, prefix ## _save, prefix ## _restore, \
-@@ -94,6 +110,50 @@ static constexpr OC::App available_apps[] = {
+@@ -94,6 +111,53 @@ static constexpr OC::App available_apps[] = {
    DECLARE_APP('H','S', "Hemispheres", HEMISPHERE),
  #endif
  
@@ -201,6 +203,9 @@ index 446c739..f1aba64 100644
 +  #endif
 +  #ifdef ENABLE_APP_VOCALI
 +  DECLARE_APP('V','O', "Vocali", VOCALI),
++  #endif
++  #ifdef ENABLE_APP_DADI
++  DECLARE_APP('D','D', "Dadi", DADI),
 +  #endif
 +
    #ifdef ENABLE_APP_CALIBR8OR
