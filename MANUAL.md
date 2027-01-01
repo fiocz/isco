@@ -16,6 +16,8 @@ For installation and build instructions, see the [README](README.md).
 - [Vettore](#vettore): vector oscillator
 - [Grani](#grani): granular delay
 - [Nastro](#nastro): tape machine and tape delay
+- [Colpo](#colpo): struck steel, plastic, wood and glass
+- [Vocali](#vocali): a singing voice
 
 ## Things all the apps share
 
@@ -29,7 +31,7 @@ For installation and build instructions, see the [README](README.md).
 
 **Pitch.** Pitch inputs and outputs follow 1 V per octave.
 
-**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori, La Mosca, Vettore, Grani and Nastro the words appear when you touch a control and go away after 2.5 seconds.
+**Quiet screens.** In Pentacolo, Nervo, Spigolo, Calcio, Operatori, La Mosca, Vettore, Grani, Nastro, Colpo and Vocali the words appear when you touch a control and go away after 2.5 seconds.
 
 ---
 
@@ -639,3 +641,127 @@ Changing Durata empties the tape.
 - Delay, speed 2, Ripeti around 60: every note climbs into the sky.
 - Delay, a few notes, then freeze and play over them with Wet/Dry at 50.
 
+---
+
+## Colpo
+
+*Colpo* means hit. You choose a material and what you hit it with, and the module works out how the piece vibrates: no samples, ten resonances that ring and die like the real ones. The big word is the material, and it bends with the same vibrations you hear, slowed down. The small word is the beater, and the arrow shows where it hits.
+
+![Colpo](images/colpo.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | the material: steel, plastic, wood, glass |
+| Left encoder, press | hit |
+| Right encoder | value of the parameter |
+| Right encoder, press | go to the next one |
+
+| Jack | What it does |
+|---|---|
+| TR1 | hit |
+| TR2 | a hand on the piece: it mutes the sound and stops the bounces while the gate is high |
+| CV1 | pitch, 1 V per octave |
+| CV2 | adds to Punto |
+| CV3 | adds to Decay |
+| CV4 | moves through the materials, 3 V for each step |
+| A, B | the sound, ±3 V, heard from two points of the piece |
+| C | envelope of the sound, 0 to 5 V |
+| D | a trigger at every hit, bounces too |
+
+**The materials.** *Steel* sings for a long time and keeps its bright partials. *Plastic* is short and dull. *Wood* is in between, warm, and loses its high partials quickly. *Glass* is thin, bright and short.
+
+The right encoder moves through seven parameters:
+
+**Battente** (beater) is what you hit with: *felt*, *rubber*, *wood* or *steel*. A soft beater stays on the piece for longer and gives a round sound. A hard one leaves at once and wakes up the high partials. Wood and steel also add a little voice of their own.
+
+**Nota** (note) is the pitch, from C1 to C7. The names are Italian: DO RE MI FA SOL LA SI are C D E F G A B.
+
+**Decay** goes from a dry tap to a tail that never seems to end. At 50 every material rings naturally.
+
+**Punto** (point) is where you hit, from the centre at 0 to the edge at 100. Each place wakes up different partials.
+
+**Forma** (shape) changes the partials: *bar*, *plate* or *bell*.
+
+**Rimbalzo** (bounce) lets the beater fall and bounce, each time faster and softer. Higher values bounce for longer, and rubber bounces best. At 0 there is a single hit.
+
+**Forza** (strength) is how hard you hit. Low is soft and dark, high is loud and bright, 50 is the natural hit.
+
+Glass is glass. If something happens to it, press an encoder.
+
+**Good to know**
+- No two hits are exactly the same: the point moves a tiny bit every time.
+- A fast burst of hits adds up, as on a real instrument. The level is held back before it gets out of hand.
+- The module runs at 16.7 kHz, so very high notes lose their top partials.
+
+**Try this**
+- Steel, bell, felt and Decay at 80: a big slow bell. Put A left and B right.
+- Wood, rubber and a low note: almost a hand drum.
+- Rimbalzo at 80 and a slow LFO into CV2: every bounce lands in a different place.
+- D into the trigger of another voice: it follows the bounces.
+- A sequencer into CV1 and a slow wide LFO into CV4: one melody, four instruments.
+- Steel with a long Decay and a gate into TR2 on the off beat: you choose when it stops.
+
+---
+
+## Vocali
+
+*Vocali* means vowels. It is a singing voice: a throat made of short pieces of tube that changes shape with the vowel, and something that blows into it. No samples. The vowel fills the screen and shakes with the real wave of the voice. When the voice is silent, it becomes a thin line and stays still.
+
+![Vocali](images/vocali.png)
+
+| Control | What it does |
+|---|---|
+| Left encoder | the vowel, in small steps, so you can stop between two of them |
+| Left encoder, press | voice on or off, when it is continuous |
+| Right encoder | value of the parameter |
+| Right encoder, press | go to the next one |
+| Up button | continuous voice: it always sings, and TR1 does nothing |
+| Down button | the voice waits for TR1 |
+
+| Jack | What it does |
+|---|---|
+| TR1 | after the down button: each trigger makes the voice sing, then it fades with Decay. A long gate holds it |
+| TR2 | a random vowel, never the same one twice in a row |
+| CV1 | pitch, 1 V per octave |
+| CV2 | moves through the vowels, one every half volt |
+| CV3 | adds to Breath |
+| CV4 | adds to Pressed |
+| A | the voice, ±3 V |
+| B | a second voice, a fifth above the first |
+| C | envelope of the voice, 0 to 5 V |
+| D | a trigger at every new vowel |
+
+**The vowels.** There are nine, in a circle: i, e, ɛ, æ, a, ɔ, o, u, y. After the last one you are back at the first.
+
+The right encoder moves through seven parameters:
+
+**Pitch** is the note. The woman sings an octave above the man.
+
+**Breath** is how hard the lungs push, from 2 to 22. At the bottom the voice is almost gone, at the top it is loud.
+
+**Pressed** is how tight the vocal cords are: 0 is soft and full of air, 100 is tight and bright.
+
+**Vibrato** is how much the note trembles. At 0 there is none.
+
+**Glide** is how long it takes to slide from one note to the next, from 5 to 600 milliseconds.
+
+**Voice** chooses who sings. The *man* is written in capital letters, the *woman* in handwriting, the *robot* in binary code. The robot has no breath: it sings in exact semitones and jumps from one vowel to the next.
+
+**Decay** is how long the voice takes to fade after a trigger, from 40 to 5000 milliseconds.
+
+**The second voice.** When the man sings, B is a woman. When the woman sings, B is a man. The robot has another robot. B is a little out of tune and has its own vibrato, like a second person.
+
+**Good to know**
+- The module can't tell if a cable is plugged into TR1, so you choose with the up and down buttons.
+- Even the shortest trigger opens the voice for a moment.
+- The module runs at 16.7 kHz, so the voice has no very high frequencies.
+
+**Try this**
+- A left and B right, with a long reverb: a small choir.
+- A sequencer into CV1 and a slow clock into TR2: the melody goes on, the words change.
+- Down button, short Decay and fast triggers into TR1: a choir of staccato notes.
+- The robot, Glide at 5 and a sequencer into CV1 and CV2.
+- A slow LFO into CV2: the mouth opens and closes by itself.
+- D into the trigger of a percussion voice: it plays every time the vowel changes.
+
+The voice comes from [Chimera](https://www.chimera.audio/) by Jameson Hodge. Thank you Jameson!

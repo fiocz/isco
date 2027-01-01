@@ -1,6 +1,6 @@
 # ISCO
 
-Twelve full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
+Fourteen full-screen apps for the **Ornament & Crime** Eurorack module (Teensy 3.2).
 Every app uses the whole display and all the jacks. What you see is what comes out.
 
 ISCO is the *innermost stable circular orbit*: the last circle you can ride around a black hole before you fall in.
@@ -8,7 +8,7 @@ The first app is a ball running around a circle, so the name fits.
 
 The on-screen words are in Italian: there is a small dictionary below.
 
-![The twelve apps of ISCO](images/isco.png)
+![The fourteen apps of ISCO](images/isco.png)
 
 ## The apps
 
@@ -26,6 +26,8 @@ The on-screen words are in Italian: there is a small dictionary below.
 | **Vettore** | A vector oscillator. Four letters, four waves, and a ball with a moon that travels between them. |
 | **Grani** | A granular delay. Sound goes in, and comes out in grains: normal, an octave up, an octave down and backwards. |
 | **Nastro** | A tape machine. Record a few seconds, loop them, and play them very slowly, fast or backwards while the reels turn. It is also a tape delay. |
+| **Colpo** | A physically modelled percussion instrument. Choose a material, choose what you hit it with, and hit it. The word on the screen bends like the sound. |
+| **Vocali** | A singing voice: a man, a woman or a robot. The vowel fills the screen and shakes while it sings, and a second voice follows a fifth above. |
 
 **[Read the manual](MANUAL.md)**: how every app works, all the controls, and patches to start with.
 
@@ -47,8 +49,8 @@ If you had the first ISCO, with Hemisphere, set up your apps again after updatin
 
 ## What has been tested
 
-- All twelve apps are tested on a computer against a mock module (`./test.sh`).
-- We use one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca, Vettore, Grani and Nastro have been played on it.
+- All fourteen apps are tested on a computer against a mock module (`./test.sh`).
+- We use one real module, a µO_c with a Teensy 3.2. Operatori, La Mosca, Vettore, Grani, Nastro, Colpo and Vocali have been played on it.
 - Grani and Nastro take audio into a jack made for control voltages, with a faster reading of the inputs that we wrote for it. On our module it sounds clean. Tell us how it sounds on yours.
 - The separate CV inputs of Spigolo are newer: tested on the computer, **not yet on a module**.
 
@@ -229,6 +231,37 @@ Outputs swing within ±3 V unless noted. "Press" means pressing the encoder.
 In Loop, **Lungo** is how much tape is in the loop, **Inizio** is where it starts, and **Durata** is how much you record next time.
 In Delay, **Tempo** is the time between repeats, **Ripeti** is how many you hear, and **Durata** is the longest time.
 
+### Colpo
+![Colpo](images/colpo.png)
+
+| | |
+|---|---|
+| Left encoder | the material: steel, plastic, wood, glass (press: hit) |
+| Right encoder | value of the parameter (press: next one) |
+| TR1 / TR2 | hit / a hand that mutes it while the gate is high |
+| CV1 / CV2 / CV3 / CV4 | pitch (1 V/oct) / Punto / Decay / the material, 3 V for each step |
+| A, B | the sound, heard from two points |
+| C / D | envelope, 0 to 5 V / a trigger at every hit, bounces too |
+
+The big word is the material, the small one is the beater, and the arrow shows where it hits.
+**Battente** is the beater: felt, rubber, wood or steel. **Nota** is the pitch, **Decay** goes from dry to very long, and **Punto** moves the hit from the centre to the edge. **Forma** chooses between a bar, a plate and a bell. With **Rimbalzo** the beater falls and bounces, faster and softer. **Forza** is how hard you hit.
+
+### Vocali
+![Vocali](images/vocali.png)
+
+| | |
+|---|---|
+| Left encoder | the vowel (press: voice on or off, when it is continuous) |
+| Right encoder | value of the parameter (press: next one) |
+| Up / down buttons | continuous voice / the voice waits for triggers |
+| TR1 / TR2 | sing, after the down button / a random vowel |
+| CV1 / CV2 / CV3 / CV4 | pitch (1 V/oct) / the vowel, one every half volt / Breath / Pressed |
+| A / B | the voice / a second voice, a fifth above |
+| C / D | envelope, 0 to 5 V / a trigger at every new vowel |
+
+The man sings in capital letters, the woman in handwriting, the robot in binary code.
+**Breath** is how hard it blows, **Pressed** goes from breathy to tight, **Vibrato** and **Glide** are what they say, **Voice** chooses who sings, and **Decay** is how long the voice takes to fade after a trigger.
+
 ## Small dictionary
 
 | Italian | English | | Italian | English |
@@ -265,6 +298,8 @@ In Delay, **Tempo** is the time between repeats, **Ripeti** is how many you hear
 | Durata | duration | | Testine | tape heads |
 | Gira | it turns | | Fermo | stopped |
 | Modo | mode | | Ripeti | repeat |
+| Battente | beater | | Forza | strength |
+| Vocali | vowels | | | |
 
 ## Build it yourself
 
@@ -281,6 +316,8 @@ Some folders also have a `prototipo.html`: open it in a browser to try the app w
 ## Credits and licence
 
 ISCO is an unofficial project, built on [Phazerville](https://github.com/djphazer/O_C-Phazerville) by djphazer and contributors (branch T32), which continues [Hemisphere Suite](https://github.com/Chysn/O_C-HemisphereSuite) by Jason Justian and the original [Ornament & Crime](https://ornament-and-cri.me) by Patrick Dowling, mxmxmx and Tim Churches. Without their work this would not exist.
+
+The voice of **Vocali** comes from [Chimera](https://github.com/jamesondh/chimera-vocal-synth) by Jameson Hodge: the anatomy, the measures of the vowels and the idea. Chimera is released under the MIT licence, and its text is in [Vocali/LICENZA-CHIMERA.txt](Vocali/LICENZA-CHIMERA.txt). Play the original at [chimera.audio](https://www.chimera.audio/). Thank you Jameson!
 
 Ideas and testing on the module by fiocz. Code written with Claude.
 

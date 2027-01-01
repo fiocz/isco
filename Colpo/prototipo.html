@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Colpo</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:16px}
+canvas{width:100%;display:block;border-radius:8px;background:#000;image-rendering:pixelated}
+button,select{font:inherit;padding:6px 12px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:16px}
+input[type=range]{flex:1;min-width:120px}
+label.c{display:flex;gap:8px;align-items:center;min-height:36px}
+</style></head><body>
+<canvas id="oled" width="128" height="64" role="img" aria-label="Colpo: il nome del materiale, che si piega e vibra quando lo colpisci"></canvas>
+<div class="row"><button id="play">Suona</button><label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="45"></div>
+<div class="two">
+<div>Encoder sinistro: <b id="wl"></b><div class="row"><button id="lm" aria-label="Materiale prima">←</button><button id="lp" aria-label="Materiale dopo">→</button><button id="lb">Premi: colpisci</button></div></div>
+<div>Encoder destro: <b id="wr"></b><div class="row"><button id="rm" aria-label="Diminuisci">←</button><button id="rp" aria-label="Aumenta">→</button><button id="rb">Premi: cambia</button></div></div></div>
+<div class="row" style="margin-top:16px"><label for="trg">Trigger in TR1</label><select id="trg"><option value="1">ogni tanto</option><option value="2">a tempo</option><option value="3">ritmo</option><option value="0">niente</option></select>
+<label for="cv">LFO in</label><select id="cv"><option value="0">niente</option><option value="1">CV1, Nota</option><option value="2">CV2, Punto</option><option value="3">CV3, Decay</option><option value="4">CV4, Corpo</option></select></div>
+<p>La parola grande è il materiale che colpisci: si piega e vibra come il suono che senti, solo rallentato. Quella piccola sopra è il battente, e la freccia indica il punto dove colpisce.</p>
+<p>L'encoder sinistro sceglie il materiale: steel, plastic, wood o glass. Il destro sceglie il battente (felt, rubber, wood, steel), la nota, il Decay, il Punto dal centro al bordo, la Forma (bar, plate, bell) e il Rimbalzo: il battente cade e rimbalza, sempre più fitto e più piano. Ultima, la Forza: piano è morbido e scuro, forte è brillante.</p>
+<script>
+const DSP=function(){
+  const RATE=16667,N=10,clip=(x,a,b)=>x<a?a:x>b?b:x;
+  // I corpi: quanto si smorza tutto, quanto si smorzano gli acuti, quanto e' duro. up = quanto sono sottili (il vetro)
+  const BODY=[{a:.22,b:.00035,hard:1},{a:3.2,b:.021,hard:.45},{a:1.5,b:.0062,hard:.7},{a:5,b:.0006,hard:1.3,up:1.1}]; // steel, plastic, wood, glass
+  // I battenti: quanto restano appoggiati, quanto rimbalzano, e la voce che hanno loro
+  const BEAT=[{t:.0036,e:.80,f:0,g:0,d:0,n:.05},{t:.0013,e:.97,f:0,g:0,d:0,n:.08},{t:.00036,e:.90,f:1750,g:.16,d:.012,n:.25},{t:.00008,e:.94,f:5100,g:.11,d:.05,n:.1}];
+  // Modi di vibrare: rapporto con la nota
+  const RATIO=[[1,2.756,5.404,8.933,13.344,18.638,24.81,31.87,39.8,48.6],[1,1.729,2.328,3.906,4.11,6.30,6.71,7.34,10.07,11.4],[.5,1,1.2,1.5,2,2.52,3.01,4.17,5.43,6.8]];
+  // Quanto si muove ogni modo in un punto x, da -1 a 1: dice cosa si accende colpendo li', e disegna la piega
+  const BETA=[4.73004,7.8532,10.9956,14.13717,17.27876,20.42035,23.56194,26.70354,29.84513,32.98672];
+  const barra=(n,x)=>{const b=BETA[n]/2,s=n&1,u=Math.abs(x),e=Math.exp(b*(u-1)),y=s?Math.sin(b*u)/Math.sin(b)+e:Math.cos(b*u)/Math.cos(b)+e;return .5*(s&&x<0?-y:y)};
+  const PL=[[2,0],[0,1.9],[3,0],[1,1.6],[4,0],[5,0],[2,1.5],[0,3],[3,1.4],[6,0]],BL=[[2,0],[2,2.8],[3,0],[3,2.6],[4,0],[4,2.4],[5,0],[6,0],[7,0],[8,0]];
+  const tondo=(T,n,x,c)=>{const m=T[n][0],k=T[n][1],u=Math.abs(x);let y=m?Math.pow(u,m*.7):1;y*=k===3?1-5*u*u+5*Math.pow(u,4):1-k*u*u;y=c+(1-c)*y;return m&1&&x<0?-y:y};
+  const phi=(form,n,x)=>form===0?barra(n,x):form===1?tondo(PL,n,x,.06):tondo(BL,n,x,[.9,.07,-.04,.02,.02,-.02,.01,.01,.01,.01][n]);
+  function engine(){
+    const s={note:45,cv:0,body:0,beat:2,decay:.5,spot:.3,form:0,bounce:0,force:.5,breaks:0,id:Math.random(),out:[0,0],env:0,trig:0,hits:0,vel:0,form0:0,body0:0,beat0:2,at:0,amps:new Array(N).fill(0),ball:1};
+    const X=new Float32Array(N),Y=new Float32Array(N),C=new Float32Array(N),Z=new Float32Array(N),G=new Float32Array(N),LA=new Float32Array(N),LB=new Float32Array(N);
+    let cnt=0,seed=77,left=0,len=1,push=0,bx=0,by=0,bc=1,bs=0,bg=0,wait=0,gap=0,v=0,soft=1,noise=0,sum=1,broken=0,bt=0,crack=0,was=0,many=0,turn=0,scene=0;
+    const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+    const f0=()=>440*Math.pow(2,(s.note-57)/12+s.cv);
+    const tune=()=>{const M=BODY[s.body0],f=clip(f0(),16,5000),k=Math.pow(24,1-2*clip(s.decay,0,1));
+      for(let n=0;n<N;n++){const q=f*RATIO[s.form0][n],w=2*Math.PI*Math.min(q,7900)/RATE,r=Math.exp(-6.9*(M.a+M.b*q)*(s.body0?Math.pow(f/260,.35):1)*k/RATE/3);
+        C[n]=r*Math.cos(w);Z[n]=r*Math.sin(w);G[n]=clip((7600-q)/900,0,1)}};
+    // Il colpo vero e proprio: la forza sale e scende per il tempo in cui i due si toccano
+    const strike=power=>{if(s.body===3&&s.force>=1&&power>=.99)return crash(power);if(broken){broken=0;crack=0;X.fill(0);Y.fill(0)}
+      // Forza: a meta' e' il colpo di sempre; piano resta appoggiato di piu' (scuro), forte di meno (brillante)
+      const F=clip(s.force,0,1)*2-1,loud=Math.pow(F<0?5:1.5,F),touch=Math.pow(F<0?2.8:2.2,-F);s.body0=s.body;s.beat0=s.beat;if(s.form0!==s.form){s.form0=s.form;for(let n=0;n<N;n++)X[n]*=.2,Y[n]*=.2}
+      const B=BEAT[s.beat],M=BODY[s.body],f=clip(f0(),16,5000),x=clip(clip(s.spot,0,1)*.96+(rnd()-.5)*.02,0,1);
+      const t=B.t*Math.pow(220/f,.75)*(1.35-.35*M.hard)*Math.pow(clip(power,.05,1),-.2)*touch;len=Math.max(1,t*RATE);left=len;
+      let e=0;for(let n=0;n<N;n++){const p=phi(s.form,n,x),h=1/(1+Math.pow(f*RATIO[s.form][n]*t*1.1,2));G[n]=clip((7600-f*RATIO[s.form][n])/900,0,1);LA[n]=p*Math.pow(n+1,M.up||.3);e+=Math.pow(p*h*G[n]*Math.pow(n+1,M.up||.3),2);
+        const far=phi(s.form,n,-.62);LB[n]=LA[n]*(.7+.3*clip(Math.abs(far)*1.6,0,1))*(n%4===3?-1:1)}
+      push=power*loud*.5/Math.sqrt(e+.0012);soft=1-(.25+.35*(s.beat<2?1:0))/Math.max(1,len);noise=B.n;sum=0;
+      if(B.f){bc=Math.exp(-6.9/(B.d*3*RATE))*Math.cos(2*Math.PI*B.f/RATE);bs=Math.exp(-6.9/(B.d*3*RATE))*Math.sin(2*Math.PI*B.f/RATE);bg=B.g*power*loud}else bg=0;
+      s.hits++;s.ball=0;s.vel=power;s.at=x;s.trig=RATE*.01;tune()};
+    // Il vetro rotto: i dieci modi diventano dieci schegge, che tintinnano a caso finche' sono tutte a terra
+    const ping=(n,g)=>{const q=1700*Math.pow(4.2,rnd()),w=2*Math.PI*q/RATE,k=Math.exp(-6.9/((.04+.22*rnd())*RATE));C[n]=k*Math.cos(w);Z[n]=k*Math.sin(w);LA[n]=G[n]=1;LB[n]=.35+1.3*rnd();X[n]+=g*(.15+.85*Math.pow(rnd(),3))};
+    const crash=power=>{s.body0=3;s.beat0=s.beat;s.at=clip(s.spot,0,1)*.96;s.vel=power;s.hits++;s.breaks++;s.ball=0;s.trig=RATE*.01;left=0;push=0;bg=0;
+      broken=Math.round(RATE*2);scene=1;bt=0;crack=.75;X.fill(0);Y.fill(0);for(let n=0;n<N;n++)ping(n,.35)};
+    const shards=()=>{if(!(bt++&15)){const u=bt/RATE;many=(u<.07?520:0)+75*Math.exp(-u/.55)+190*Math.exp(-Math.pow((u-.45)/.13,2));if(u>1.75)many=0}
+      if(rnd()*RATE<many){turn=(turn+1)%N;ping(turn,bt<RATE*.07?.3:.24)}
+      crack*=crack>.12?.9925:.9975;if(--broken<=0){broken=0;crack=0;X.fill(0);Y.fill(0);tune()}};
+    // Finche' il vetro e' rotto i colpi non contano: torna intero premendo un encoder, o cambiando materiale
+    s.mend=()=>{scene=0};
+    s.hit=(power=1)=>{if(scene)return;v=power;gap=.42*RATE*Math.sqrt(power);strike(power);wait=0;next();if(wait>0)wait++};
+    // Quanto torna su: dipende dal Rimbalzo e da chi tocca chi
+    const next=()=>{const e=clip(s.bounce,0,1)*.93*Math.pow(BEAT[s.beat].e*(.9+.1*BODY[s.body].hard),.6);v*=e;gap*=e;wait=!broken&&s.bounce>.01&&gap>RATE*.016&&v>.02?gap:0;s.wait=wait};
+    s.tick=()=>{
+      if(s.body!==3)scene=0;if(broken)shards();
+      if(!(cnt++&15)){if(!broken)tune();let e=0;for(let n=0;n<N;n++){const a=Math.hypot(X[n],Y[n]);s.amps[n]=a;e+=a}s.env=clip(e*1.2,0,1);
+        if(wait>0){const u=1-wait/gap;s.ball=4*u*(1-u)*Math.pow(gap/(.42*RATE),2)}else s.ball+=(1-s.ball)*.006}
+      if(wait>0&&--wait<=0){strike(Math.max(.02,v));next()}
+      let p=0;if(left>0){const u=1-left/len;p=(len<=1.5?1:Math.sin(Math.PI*(u+.5/len))*1.5708/len)*push;p*=1+noise*(rnd()*2-1);left--;if(len<=1.5)left=0}
+      const damp=left>0?soft:1;let a=0,b=0;
+      for(let n=0;n<N;n++){const x=(C[n]*X[n]-Z[n]*Y[n])*damp,y=(Z[n]*X[n]+C[n]*Y[n])*damp;X[n]=x+p*LA[n]*G[n];Y[n]=y;a+=y;b+=y*(LA[n]?LB[n]/LA[n]:0)}
+      const q=bc*bx-bs*by;by=bs*bx+bc*by;bx=q+(p&&push?p/push*bg:0);
+      if(broken){const w=rnd()*2-1,c=(w-was)*.5*crack;was=w;a+=c;b+=c*.8}
+      if(s.trig>0)s.trig--;
+      const out=y=>{const m=Math.abs(y);return m<=.6?y:Math.sign(y)*(.6+.38*(m-.6)/(m-.22))};
+      s.out[0]=out(a+by);s.out[1]=out(b+by*.8);return s.out};
+    tune();return s}
+  const BEATS=[1,0,0,.35,0,0,.7,0,.25,0,.8,0,0,.4,.6,.3];
+  function player(sr){const e=engine(),m={on:0,vol:0,note:45,body:0,beat:2,decay:.5,spot:.3,form:0,bounce:0,force:.5,cv:0,trg:1},r=RATE/sr;let left=0,vol=0,lt=0,ck=0,st=0,a=0,b=0;
+    const tick=()=>{lt+=1/RATE;const l=m.cv?Math.sin(2*Math.PI*.23*lt):0;
+      e.note=m.note;e.cv=m.cv===1?.5*l:0;e.spot=clip(m.spot+(m.cv===2?.5*l:0),0,1);e.decay=clip(m.decay+(m.cv===3?.35*l:0),0,1);e.body=clip(Math.round(m.body+(m.cv===4?1.49*l:0)),0,3);e.beat=m.beat;e.form=m.form;e.bounce=m.bounce;e.force=m.force;
+      if(m.trg){ck+=1/RATE;if(ck>=[0,2.6,.5,.135][m.trg]){ck=0;const p=m.trg===3?BEATS[st++&15]:1;if(p)e.hit(p)}}
+      const o=e.tick();a=o[0];b=o[1]};
+    return{e,m,tick,set:q=>{if(q.mend)e.mend();else if(q.hit){e.body=m.body;e.force=m.force;e.hit(1)}else Object.assign(m,q)},fill(L,R){for(let i=0;i<L.length;i++){let need=r,A=0,B=0;
+      while(need>1e-9){if(left<=1e-9){tick();left=1}const d=Math.min(left,need);A+=d*a;B+=d*b;left-=d;need-=d}
+      vol+=((m.on?m.vol:0)-vol)*.001;L[i]=Math.tanh(A/r)*vol;R[i]=Math.tanh(B/r)*vol}}}}
+  const view=e=>({id:e.id,amps:Array.from(e.amps),hits:e.hits,breaks:e.breaks,at:e.at,spot:e.spot,vel:e.vel,body:e.body,beat:e.beat,form:e.form});
+  return{engine,player,view,phi,RATIO,RATE,N}};
+const D=DSP();
+</script>
+<script>
+const $=i=>document.getElementById(i),o=$('oled').getContext('2d'),W=128,H=64;
+const GL={K:'55655',J:'11152','!':'22202',"'":'22000',F:'74644',A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',G:'34553',I:'72227',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',R:'65655',S:'34216',T:'72222',W:'55775',Y:'55222',U:'55557',V:'55552',Z:'71247',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34652',7:'71122',8:'75757',9:'75716','-':'00700','+':'02720','.':'00002','/':'11244'};
+let hitNow=false;const buf=new Uint8Array(W*H),put=(x,y,v)=>{if(x>=0&&y>=0&&x<W&&y<H)buf[y*W+x]=v};
+function tiny(s,y,inv,cx=64){const w=s.length*4-1,x=Math.max(2,Math.min(126-w,Math.round(cx-w/2)));for(let j=-2;j<7;j++)for(let i=-2;i<=w+1;i++)put(x+i,y+j,0);
+if(inv)for(let j=-1;j<6;j++)for(let i=-1;i<=w;i++)put(x+i,y+j,1);
+[...s].forEach((k,i)=>{if(k!==' ')for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+GL[k][r]>>(2-b)&1)put(x+i*4+b,y+r,inv?0:1)})}
+
+const BODIES=['STEEL','PLASTIC','WOOD','GLASS'],BEATERS=['FELT','RUBBER','WOOD','STEEL'],PAR=['BATTENTE','NOTA','DECAY','PUNTO','FORMA','RIMBALZO','FORZA'],SET=[BEATERS,0,0,0,['BAR','PLATE','BELL'],0,0],val=[2,57,50,30,0,0,50],NOTE=['DO','DO+','RE','RE+','MI','FA','FA+','SOL','SOL+','LA','LA+','SI'];
+let body=0,par=0,playing=false,shown=0,label=null,node=null,ac=null,last=performance.now(),due=0,seen=null,clock=9,known=-1,flash=0;
+const local=D.player(D.RATE),low=n=>NOTE[n%12]+' '+(Math.floor(n/12)-1);
+const text=()=>[PAR[par],par===1?low(val[1]):SET[par]?SET[par][val[par]]:''+val[par]],nice=l=>l[0][0]+l[0].slice(1).toLowerCase()+' '+l[1].toLowerCase();
+function words(){$('wl').textContent='Corpo '+BODIES[body].toLowerCase();$('wr').textContent=nice(text()).replace('+','#')}
+function send(){const m={on:playing?1:0,vol:Math.pow($('vol').value/100,2)*1.8,note:val[1]-12,body,beat:val[0],decay:val[2]/100,spot:val[3]/100,form:val[4],bounce:val[5]/100,force:val[6]/100,cv:+$('cv').value,trg:+$('trg').value};local.set(m);if(node)node.send(m);words()}
+// Il nome del materiale e' il pezzo. Lo colpisci e vibra come vibra lui
+function bend(q,x){let d=0;for(let n=0;n<D.N;n++){const a=q.amps[n];if(a>.0005)d+=a*Math.sign(D.phi(q.form,n,q.at)||1)*D.phi(q.form,n,x)*Math.sin(clock*(24+9*n))*Math.pow(n+1,-.3)}return Math.max(-8,Math.min(8,d*18))}
+// Il corsivo: ogni lettera e' un tratto di penna, da 0 (riga) a 22 (in alto). w = quanto avanza
+const PEN={
+S:{w:14,p:[[[15.5,17],[13.5,21.5],[8.5,22],[5.5,18],[8,13],[12.5,8.5],[12.5,3],[7.5,0],[2,1.5],[1,5]]]},
+P:{w:12.5,p:[[[6,20],[5,10],[3,0]],[[0,16],[3,21],[10,22],[14.5,17.5],[12,12],[5.5,10]]]},
+W:{w:20,p:[[[0,18],[2.5,21.5],[4,16],[4.2,6],[6.5,0],[9.5,6],[11.5,16]],[[11.5,16],[11.5,6],[13.8,0],[17,6],[19,16],[20,21.5]]]},
+G:{w:17,p:[[[14,17.5],[12,21.5],[7.5,22],[3.2,17],[2,9],[4.2,1.5],[8.2,.3],[12,4],[13.8,10.5]],[[8,10.3],[13.8,10.5]],[[13.8,10.5],[13.2,4],[14.2,0],[17,1.5]]]},
+t:{w:10.5,p:[[[0,1.5],[3.5,8],[5.5,19]],[[5.5,19],[4.6,8],[5,1.5],[7.2,0],[10.5,1.5]],[[1.2,13],[9.5,14]]]},
+e:{w:11.5,p:[[[0,1.5],[5,4],[8.3,8],[6,10.8],[3,8],[2.8,3],[6,0],[11.5,1.5]]]},
+l:{w:10,p:[[[0,1.5],[4.5,7],[8,16],[7,22],[4.3,18],[3.8,7],[4.8,1],[7,0],[10,1.5]]]},
+a:{w:14,p:[[[0,1.5],[2.4,4.5]],[[9.6,8.5],[6.3,10.8],[2.6,7.5],[2.8,1.8],[5.8,0],[8.6,4],[9.8,10.5]],[[9.8,10.5],[9.4,3],[11,0],[14,1.5]]]},
+s:{w:11.5,p:[[[0,1.5],[3.5,6],[5.6,12]],[[5.6,12],[6.5,8],[9,4],[7.5,.3],[3.2,1]],[[7.5,.3],[11.5,1.5]]]},
+i:{w:9,p:[[[0,1.5],[3,6],[4.2,10.5]],[[4.2,10.5],[3.6,3],[5.6,0],[9,1.5]],[[5.2,15.5],[5.6,16]]]},
+c:{w:11,p:[[[0,1.5],[2.4,4.5]],[[9.2,8],[6.8,10.8],[2.8,7.8],[2.7,2.4],[6,0],[11,2]]]},
+o:{w:12.5,p:[[[7,10.8],[2.8,7.5],[2.8,2],[6.2,0],[9.6,4],[9.4,9],[7,10.8],[9.5,8.4],[12.5,8.2],[15.2,8.5]]]},
+d:{w:13,p:[[[9.6,8.5],[6.3,10.8],[2.6,7.5],[2.8,1.8],[5.8,0],[8.6,4],[10,12],[10.4,22]],[[10.4,22],[9.6,8],[10,1.5],[12,0],[15,2]]]}};
+const TOP=15,TALL=38; // la parola sta in queste righe, prima di piegarsi
+function hand(s){const b=new Uint8Array(W*TALL),names=s[0]+s.slice(1).toLowerCase(),slant=.2,all=[...names].reduce((a,k)=>a+PEN[k].w,0)+4;const k=Math.min(1.85,117/all);let x=0;const x0=64-all*k/2;
+for(const n of names){for(const p of PEN[n].p)for(let i=0;i<p.length-1;i++){const P=[p[Math.max(0,i-1)],p[i],p[i+1],p[Math.min(p.length-1,i+2)]];
+for(let u=0;u<=1;u+=.03){const f=c=>.5*(2*P[1][c]+(P[2][c]-P[0][c])*u+(2*P[0][c]-5*P[1][c]+4*P[2][c]-P[3][c])*u*u+(3*P[1][c]-P[0][c]-3*P[2][c]+P[3][c])*u*u*u);
+const X=x0+(x+f(0)+f(1)*slant)*k,Y=TALL-2.5-f(1)*Math.min(1.6,k*1.03);for(let j=-2;j<=2;j++)for(let i2=-2;i2<=2;i2++){const px=Math.round(X)+i2,py=Math.round(Y)+j;if((px-X)**2+(py-Y)**2<=2.7&&px>0&&px<W-1&&py>=0&&py<TALL)b[py*W+px]=1}}}
+x+=PEN[n].w}return b}
+const FONT=BODIES.map(hand);
+// Sopra, piccolo, il nome del battente: sta dove colpisce, e si sposta col Punto
+// Il vetro rotto: la parola si divide in schegge attorno al punto colpito. Volano, cadono, e restano a terra
+const PIECES=26,WHOLE=1e9;let whole=null,owner=null,bits=[],fall=WHOLE,broke=0,who=null;
+function smash(q){whole=buf.slice();const cx=64+q.at*54,cy=18;owner=new Uint8Array(W*H).fill(255);bits=[];
+for(let i=0;i<PIECES;i++){const near=i<9;bits.push({x:near?cx+(Math.random()-.5)*34:12+Math.random()*104,y:16+Math.random()*36,r:0,sx:0,sy:0,n:0})}
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(whole[y*W+x]){let a=1e9,b=1e9,k=0;bits.forEach((s,i)=>{const d=Math.hypot(x-s.x,y-s.y);if(d<a){b=a;a=d;k=i}else if(d<b)b=d});const s=bits[k];s.sx+=x;s.sy+=y;s.n++;if(b-a>.9)owner[y*W+x]=k}
+bits=bits.map((s,i)=>({...s,i})).filter(s=>s.n>2);for(const s of bits){s.ox=s.sx/s.n;s.oy=s.sy/s.n;s.x=s.ox;s.y=s.oy;
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(owner[y*W+x]===s.i)s.r=Math.max(s.r,Math.hypot(x-s.ox,y-s.oy));
+const dx=s.ox-cx,dy=s.oy-cy,d=Math.hypot(dx,dy)+4,f=14+600/(d+8);s.vx=dx/d*f+(Math.random()-.5)*16;s.vy=dy/d*f*.5-22-Math.random()*26;s.a=0;s.va=(Math.random()-.5)*11;s.floor=H-2-Math.random()*3-Math.min(4,s.r*.3)}}
+function pieces(dt){fall+=dt;if(fall>.06)for(const s of bits){s.vy+=300*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.a+=s.va*dt;if(s.y>s.floor){s.y=s.floor;s.vy*=-.3;s.vx*=.5;s.va*=.35;if(Math.abs(s.vy)<14)s.vy=s.vx=s.va=0}}
+for(const s of bits){const c=Math.cos(s.a),n=Math.sin(s.a),R=Math.ceil(s.r)+1;for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){const x=Math.round(s.ox+i*c+j*n),y=Math.round(s.oy-i*n+j*c);if(x>=0&&x<W&&y>=0&&y<H&&owner[y*W+x]===s.i)put(Math.round(s.x)+i,Math.round(s.y)+j,1)}}}
+function word(q,dt){if(q.id!==who){who=q.id;broke=q.breaks;fall=WHOLE}
+if(q.breaks!==broke){broke=q.breaks;if(q.body===3){big({...q,amps:q.amps.map(()=>0)});smash(q);buf.fill(0);fall=0}}else if(hitNow)fall=WHOLE;
+if(fall<WHOLE&&q.body===3){pieces(dt);if(fall>1)tiny('OOPS!',21,false);if(fall>1.6){tiny("YOU'VE JUST BROKEN",30,false);tiny('YOUR INSTRUMENT...',37,false)}}else{fall=WHOLE;big(q)}
+beater(q)}
+function big(q){const b=FONT[q.body],w=[118,120,116,108][q.body],arch=u=>q.form===2?11*u*u-5:0;
+for(let x=0;x<W;x++){const u=(x-64)/w*2,d=Math.max(-9,Math.min(10,Math.round(bend(q,Math.max(-1,Math.min(1,u)))+arch(u))));for(let y=0;y<TALL;y++)if(b[y*W+x])put(x,TOP+y+d,1)}}
+function beater(q){const w=[118,120,116,108][q.body],arch=u=>q.form===2?11*u*u-5:0;
+const u=q.spot*.96,y=Math.max(2,Math.round(2+arch(u))),at=Math.floor(64+u*w/2);tiny(BEATERS[q.beat],y,false,64+u*w/2);
+// La freccia: la punta sta proprio dove colpisce, e a ogni colpo scende appena
+const dip=clock<.112?4:clock<.172?3:clock<.232?2:clock<.292?1:0;
+for(let r=0;r<7;r++){const h=r<3?0:5-r;for(let i=-h-1;i<=h+1;i++)put(at+i,y+6+dip+r,Math.abs(i)<=h?1:0)}}
+function draw(dt=.016){buf.fill(0);if(seen){const q=seen;clock+=dt;const hit=q.hits!==known;hitNow=hit;if(hit){known=q.hits;clock=.012}
+word(q,dt)}
+if(performance.now()<shown&&label){tiny(label[0],50,false);tiny(label[1],57,true)}
+const im=o.createImageData(W,H);buf.forEach((v,i)=>{im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v*255;im.data[i*4+3]=255});o.putImageData(im,0,0)}
+function frame(t){const dt=Math.max(0,Math.min(.05,(t-last)/1000));last=t;
+if(!playing){due+=dt*D.RATE;while(due>=1){local.tick();due--}seen=D.view(local.e)}draw(dt);requestAnimationFrame(frame)}
+async function audio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();
+try{const code='const D=('+DSP+')();registerProcessor("colpo",class extends AudioWorkletProcessor{constructor(){super();this.p=D.player(sampleRate);this.k=0;this.port.onmessage=e=>this.p.set(e.data)}process(i,o){const c=o[0];this.p.fill(c[0],c[1]);if(++this.k%6===0)this.port.postMessage(D.view(this.p.e));return true}})';
+await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+const w=new AudioWorkletNode(ac,'colpo',{numberOfInputs:0,outputChannelCount:[2]});w.port.onmessage=e=>{if(playing)seen=e.data};w.connect(ac.destination);node={send:m=>w.port.postMessage(m)}}
+catch(err){const w=ac.createScriptProcessor(1024,0,2),p=D.player(ac.sampleRate);w.onaudioprocess=e=>{p.fill(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));if(playing)seen=D.view(p.e)};w.connect(ac.destination);node={send:m=>p.set(m),keep:w}}}
+return ac.resume()}
+// Il vetro rotto si rimette insieme premendo un encoder, da quando compare OOPS. Quella pressione non fa altro
+const mend=()=>{if(fall>=WHOLE)return false;if(fall>1){fall=WHOLE;local.set({mend:1});if(node)node.send({mend:1})}return true};
+$('play').onclick=async()=>{fall=WHOLE;local.set({mend:1});if(node)node.send({mend:1});playing=!playing;$('play').textContent=playing?'Silenzio':'Suona';if(playing)await audio();send()};
+const touch=l=>{label=l;shown=performance.now()+2500;send()},lim=(x,a,b)=>Math.max(a,Math.min(b,x));
+const left=d=>{body=lim(body+d,0,3);shown=0;send()},turn=d=>{val[par]=SET[par]?lim(val[par]+d,0,SET[par].length-1):par===1?lim(val[1]+d,24,96):lim(val[par]+d*5,0,100);touch(text())};
+$('lm').onclick=()=>left(-1);$('lp').onclick=()=>left(1);$('rm').onclick=()=>turn(-1);$('rp').onclick=()=>turn(1);
+$('lb').onclick=()=>{if(mend())return;shown=0;if(playing&&node)node.send({hit:1});else local.set({hit:1})};$('rb').onclick=()=>{if(mend())return;par=(par+1)%PAR.length;touch(text())};
+for(const i of['vol','cv','trg'])$(i).oninput=()=>send();
+send();requestAnimationFrame(frame);
+</script></body></html>
